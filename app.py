@@ -2,67 +2,58 @@ import html
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
-st.set_page_config(page_title="오늘 극장가", page_icon="🎟️", layout="wide")
+st.set_page_config(page_title="오늘 극장가", page_icon="🎟️", layout="wide", initial_sidebar_state="collapsed")
 
-GOLD, RED = "#F2B84B", "#D6333C"
+RED = "#D4202F"
+YEAR_COLOR = {2024: "#F29BA3", 2025: "#E0525E", 2026: "#A5131F"}
+SCALE = ["#F9CDD1", RED, "#7E0F19"]
 WEEK = ["월", "화", "수", "목", "금", "토", "일"]
-SCALE = ["rgba(242,184,75,0.10)", GOLD, RED]
+MONTHS = [f"{m}월" for m in range(1, 13)]
+YEARS = [2024, 2025, 2026]
+SECTIONS = ["어제의 박스오피스", "연도별 비교", "흥행작 해부", "영화 하나 파고들기"]
+PRETENDARD = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
 
-# ------------------------------------------------------------------
-# 스타일: 라이트/다크 모두에서 읽히도록 색을 직접 지정하지 않고
-# 텍스트는 상속, 면은 반투명 회색을 사용한다.
-# ------------------------------------------------------------------
 st.markdown("""
 <style>
-@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
-:root{--surface:rgba(127,127,127,.10);--line:rgba(127,127,127,.30);--gold:#F2B84B;--red:#D6333C}
+@import url('""" + PRETENDARD + """');
+:root{--line:rgba(127,127,127,.30);--sf:rgba(127,127,127,.09);--red:#D4202F}
 html,body,[class*="css"],.stApp{font-family:'Pretendard Variable',Pretendard,-apple-system,'Noto Sans KR',sans-serif}
-#MainMenu,footer{visibility:hidden}
-.block-container{padding-top:4rem !important;max-width:1200px}
+#MainMenu,footer,[data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{display:none !important}
+.block-container{padding-top:.8rem !important;max-width:1200px}
 
-.topbar{display:flex;align-items:baseline;gap:12px;padding:9px 16px;border-radius:10px;border:1px solid var(--line);border-left:4px solid var(--gold);background:var(--surface);margin-bottom:18px}
-.topbar b{font-size:16px;font-weight:800}
-.topbar span{font-size:13px;opacity:.65}
-.h{font-weight:800;font-size:26px;margin:34px 0 2px}
-.sub{opacity:.65;font-size:13.5px;margin-bottom:16px}
+.st-key-topnav{position:sticky;top:.5rem;z-index:1000;background:var(--red);border-radius:14px;padding:6px 18px;margin-bottom:10px;box-shadow:0 6px 20px rgba(0,0,0,.20)}
+.st-key-topnav *{color:#fff}
+.brand{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.st-key-topnav div[role="radiogroup"]{gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.st-key-topnav label[data-baseweb="radio"]{margin:0;padding:6px 15px;border-radius:99px;cursor:pointer}
+.st-key-topnav label[data-baseweb="radio"]>div:first-child{display:none}
+.st-key-topnav label[data-baseweb="radio"] p{font-size:14px;font-weight:600}
+.st-key-topnav label[data-baseweb="radio"]:has(input:checked){background:#fff}
+.st-key-topnav label[data-baseweb="radio"]:has(input:checked) *{color:var(--red) !important;font-weight:800}
 
-.feat{display:flex;gap:26px;padding:20px;border-radius:16px;border:1px solid var(--line);background:var(--surface);flex-wrap:wrap}
-.feat img,.feat .ph{width:190px;aspect-ratio:2/3;border-radius:10px;object-fit:cover;flex:none}
-.feat .tx{flex:1;min-width:240px;display:flex;flex-direction:column;justify-content:center}
-.feat .crown{display:inline-block;width:fit-content;background:var(--gold);color:#1a1a1a;font-weight:700;font-size:12px;padding:3px 10px;border-radius:99px}
-.feat .t{font-weight:800;font-size:clamp(28px,4vw,44px);margin:10px 0 14px;line-height:1.15}
-.stats{display:flex;gap:28px;flex-wrap:wrap}
-.stats div b{display:block;font-size:24px;font-weight:700}
-.stats div span{font-size:12px;opacity:.65}
-
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
-.stub{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);color:inherit !important;text-decoration:none !important;transition:transform .15s}
-a.stub:hover{transform:translateY(-4px);border-color:var(--gold)}
-.stub img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
-.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;font-weight:800;
- font-size:18px;color:#fff;background:repeating-linear-gradient(45deg,#3b0d14,#3b0d14 10px,#2a0b11 10px,#2a0b11 20px)}
-.stub .no{position:absolute;top:0;left:0;background:var(--red);color:#fff;font-weight:800;
- font-size:20px;padding:4px 12px 6px;border-bottom-right-radius:12px}
-.stub .info{flex:1;padding:12px 12px 10px;border-top:2px dashed var(--line)}
-.stub b{display:block;font-size:13px;line-height:1.4;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
-.stub span{display:block;margin-top:3px;font-size:12px;line-height:1.5;opacity:.75;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
-.up{color:#2ea44f}.down{color:var(--red)}.new{color:var(--gold)}
-
-div[data-testid="stMetric"]{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
-button[role="tab"]{font-weight:700}
+.h{font-size:24px;font-weight:800;letter-spacing:-.02em;margin:26px 0 2px}
+.sub{opacity:.65;font-size:13.5px;margin-bottom:14px;line-height:1.55}
+.yr{font-size:20px;font-weight:800;color:var(--red);margin:6px 0 4px}
+div[data-testid="stMetric"]{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
 [data-testid="stMetricValue"],[data-testid="stMetricValue"] *,[data-testid="stMetricLabel"] *{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;overflow-wrap:anywhere}
-[data-testid="stMetricValue"]{font-size:clamp(20px,2vw,28px) !important;line-height:1.25 !important}
-.feat>a{flex:none;display:block}
-.tl{color:inherit !important;text-decoration:none !important}
+[data-testid="stMetricValue"]{font-size:clamp(20px,2vw,28px) !important;font-weight:800 !important;line-height:1.25 !important}
+
+.pv{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.pv img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
+.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;font-weight:800;font-size:18px;color:#fff;background:#7E0F19;box-sizing:border-box}
+.pill{display:inline-block;margin:6px 0 14px;padding:8px 18px;border-radius:99px;background:var(--red);color:#fff !important;font-weight:700;font-size:14px;text-decoration:none !important}
+.pill:hover{background:#A5131F}
 </style>
 """, unsafe_allow_html=True)
 
@@ -86,6 +77,10 @@ def esc(x):
     return html.escape(str(x))
 
 
+def heading(title, desc=""):
+    st.markdown(f'<div class="h">{title}</div><div class="sub">{desc}</div>', unsafe_allow_html=True)
+
+
 def show_df(d):
     try:
         st.dataframe(d, hide_index=True, width="stretch")
@@ -93,19 +88,24 @@ def show_df(d):
         st.dataframe(d, hide_index=True, use_container_width=True)
 
 
-def style(fig, h=380):
+def style(fig, h=380, x=None, y=","):
+    """차트 공통 스타일. 축 숫자는 M, K 대신 30,000 형태로 표시한다."""
     fig.update_layout(
         height=h, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(l=10, r=20, t=20, b=10), coloraxis_showscale=False,
-        font=dict(family="Pretendard Variable, Pretendard, sans-serif"),
-    )
+        margin=dict(l=10, r=20, t=30, b=10), coloraxis_showscale=False, legend_title_text="",
+        font=dict(family="Pretendard Variable, Pretendard, sans-serif"))
+    fig.update_yaxes(tickformat=y, hoverformat=y)
+    if x:
+        fig.update_xaxes(tickformat=x, hoverformat=x)
     return fig
 
 
+def pct(a, b):
+    return f"{(a / b - 1) * 100:+,.1f}%" if b else None
+
+
 # ------------------------------------------------------------------
-# 포스터 (TMDB)
-#  - v3 API 키(짧은 문자열)와 v4 읽기 토큰(eyJ...)을 모두 지원
-#  - 오류는 캐시하지 않고, 포스터가 없는 경우만 캐시
+# 포스터 (TMDB): 여러 편을 동시에 조회하고 서버 메모리에 보관
 # ------------------------------------------------------------------
 def _tmdb_call(path, key, **params):
     headers = {"accept": "application/json"}
@@ -157,12 +157,7 @@ def _lookup(args):
         return (title, year), None, e
 
 
-def _tmdb_fail(e):
-    st.session_state["tmdb_err"] = str(e).replace(TMDB_KEY, "***")[:160]
-
-
 def prefetch_posters(items):
-    """아직 모르는 포스터를 한꺼번에(동시에) 찾아 서버 메모리에 보관한다."""
     if not TMDB_KEY:
         return
     store = _store()
@@ -172,7 +167,7 @@ def prefetch_posters(items):
     with ThreadPoolExecutor(max_workers=8) as pool:
         for k, res, err in pool.map(_lookup, [(t, y, TMDB_KEY) for t, y in todo]):
             if err:
-                _tmdb_fail(err)
+                st.session_state["tmdb_err"] = str(err).replace(TMDB_KEY, "***")[:160]
             else:
                 store[k] = res
 
@@ -188,31 +183,67 @@ def poster(title, open_dt=""):
     return tmdb_match(title, open_dt).get("poster", "")
 
 
-def img_tag(title, open_dt=""):
-    url = poster(title, open_dt)
-    if url:
-        return f'<img src="{url}" alt="{esc(title)}" loading="lazy">'
-    return f'<div class="ph">{esc(title)}</div>'
+# ------------------------------------------------------------------
+# 가로 스크롤 카드 + 스크롤 위치에 따라 바뀌는 상세 수치
+# ------------------------------------------------------------------
+CAROUSEL = r"""<!doctype html><html><head><meta charset="utf-8"><style>
+@import url('__FONT__');
+:root{--red:#D4202F;--fg:#31333f;--line:rgba(127,127,127,.35);--sf:rgba(127,127,127,.10)}
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent;color:var(--fg);font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif}
+.wrap{position:relative}
+.track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 12px}
+.track::after{content:"";flex:none;width:calc(100% - 164px)}
+.cd{flex:none;width:150px;position:relative;scroll-snap-align:start;display:flex;flex-direction:column;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--sf);color:inherit;text-decoration:none;opacity:.55;transition:opacity .15s,border-color .15s}
+.cd.on{opacity:1;border-color:var(--red)}
+.cd img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
+.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-weight:800;color:#fff;background:#7E0F19}
+.no{position:absolute;top:0;left:0;z-index:1;background:var(--red);color:#fff;font-weight:800;font-size:18px;padding:3px 11px 5px;border-bottom-right-radius:10px}
+.cd b{display:block;padding:9px 10px;font-size:13px;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+.ar{position:absolute;top:96px;z-index:2;width:38px;height:38px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:20px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.ar.l{left:-8px}.ar.r{right:-8px}
+.pn{display:none;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:14px 18px;background:var(--sf)}
+.pn.on{display:block}
+.pn h3{margin:0 0 10px;font-size:18px;font-weight:800}
+.sts{display:flex;flex-wrap:wrap;gap:10px 34px}
+.sts b{display:block;font-size:22px;font-weight:800}
+.sts span{font-size:12px;opacity:.7}
+.go{display:inline-block;margin-top:12px;padding:6px 14px;border-radius:99px;background:var(--red);color:#fff;font-size:13px;font-weight:700;text-decoration:none}
+</style></head><body>
+<div class="wrap"><button class="ar l" id="pv">‹</button><button class="ar r" id="nx">›</button><div class="track" id="tr">__CARDS__</div></div>
+<div>__PANELS__</div>
+<script>
+const tr=document.getElementById('tr'),cds=[...document.querySelectorAll('.cd')],pns=[...document.querySelectorAll('.pn')];
+function setOn(i){cds.forEach((c,k)=>c.classList.toggle('on',k===i));pns.forEach((p,k)=>p.classList.toggle('on',k===i));}
+function cur(){const l=tr.getBoundingClientRect().left;let b=0,m=1e9;cds.forEach((c,k)=>{const d=Math.abs(c.getBoundingClientRect().left-l);if(d<m){m=d;b=k}});return b}
+tr.addEventListener('scroll',()=>setOn(cur()),{passive:true});
+document.getElementById('pv').onclick=()=>tr.scrollBy({left:-164});
+document.getElementById('nx').onclick=()=>tr.scrollBy({left:164});
+function go(code){try{const L=window.parent.location;L.href=L.pathname+'?movie='+encodeURIComponent(code);}catch(e){window.open('?movie='+encodeURIComponent(code),'_top');}}
+document.querySelectorAll('[data-c]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();go(a.dataset.c);}));
+function sync(){try{const d=window.parent.document;document.documentElement.style.setProperty('--fg',getComputedStyle(d.querySelector('.stApp')||d.body).color);}catch(e){}}
+sync();setInterval(sync,700);
+</script></body></html>"""
 
 
-def movie_href(code, title, open_dt, year):
-    return "?" + esc(urlencode({"movie": code, "y": year}))
-
-
-def stub(rank, title, open_dt, line, code=None, year=None):
-    badge = f'<div class="no">{rank}</div>' if rank else ""
-    body = f'{badge}{img_tag(title, open_dt)}<div class="info"><b>{esc(title)}</b><span>{line}</span></div>'
-    if code is None:
-        return f'<div class="stub">{body}</div>'
-    return f'<a class="stub" href="{movie_href(code, title, open_dt, year)}" target="_self">{body}</a>'
-
-
-def grid(cards):
-    st.markdown(f'<div class="grid">{"".join(cards)}</div>', unsafe_allow_html=True)
-
-
-def heading(title, desc):
-    st.markdown(f'<div class="h">{title}</div><div class="sub">{desc}</div>', unsafe_allow_html=True)
+def carousel(items, height=500):
+    cards, panels = [], []
+    for i, it in enumerate(items):
+        on = " on" if i == 0 else ""
+        code = esc(it["code"])
+        img = (f'<img src="{esc(it["poster"])}" alt="" loading="lazy">' if it["poster"]
+               else f'<div class="ph">{esc(it["title"])}</div>')
+        cards.append(f'<a class="cd{on}" data-c="{code}" href="?movie={code}"><span class="no">{it["rank"]}</span>'
+                     f'{img}<b>{esc(it["title"])}</b></a>')
+        stats = "".join(f'<div><b>{esc(v)}</b><span>{esc(k)}</span></div>' for k, v in it["stats"])
+        panels.append(f'<div class="pn{on}"><h3>{it["rank"]}위 {esc(it["title"])}</h3><div class="sts">{stats}</div>'
+                      f'<a class="go" data-c="{code}" href="?movie={code}">영화 하나 파고들기에서 보기</a></div>')
+    page = (CAROUSEL.replace("__FONT__", PRETENDARD)
+            .replace("__CARDS__", "".join(cards)).replace("__PANELS__", "".join(panels)))
+    try:
+        components.html(page, height=height)
+    except Exception:
+        st.html(page)
 
 
 # ------------------------------------------------------------------
@@ -220,7 +251,6 @@ def heading(title, desc):
 # ------------------------------------------------------------------
 ENDPOINT = ("https://www.kobis.or.kr/kobisopenapi/"
             "webservice/rest/boxoffice/searchDailyBoxOfficeList.json")
-YEARS = [2024, 2025, 2026]
 TODAY = datetime.now(ZoneInfo("Asia/Seoul")).date()
 
 
@@ -232,6 +262,7 @@ def _clean(data):
     data = data.dropna(subset=["date"]).copy()
     for col in ["rank", "salesAmt", "salesShare", "audiCnt", "audiAcc", "scrnCnt", "showCnt"]:
         data[col] = pd.to_numeric(data[col], errors="coerce")
+    data["연도"] = data["date"].dt.year
     data["월"] = data["date"].dt.month
     data["요일"] = data["date"].dt.dayofweek
     return data
@@ -288,6 +319,11 @@ def load_year(year, api_key):
     return _clean(data)
 
 
+def load_all():
+    frames = [f for f in (load_year(y, API_KEY) for y in YEARS) if not f.empty]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def get_latest_boxoffice(api_key):
     endpoint = ("https://www.kobis.or.kr/kobisopenapi/"
@@ -317,252 +353,211 @@ def get_latest_boxoffice(api_key):
     raise RuntimeError("최근 7일간 박스오피스 데이터를 확인하지 못했습니다. " + " / ".join(errors[-2:]))
 
 
-def movie_numbers(sub, per_row=4):
-    acc = sub["audiAcc"].max()
-    acc = acc if pd.notna(acc) else sub["audiCnt"].sum()
-    items = [("누적 관객", f"{int(acc):,}명"),
-             ("하루 최다 관객", f"{int(sub['audiCnt'].max()):,}명"),
-             ("최고 순위", f"{int(sub['rank'].min())}위"),
-             ("10위권 일수", f"{sub['date'].nunique()}일"),
-             ("개봉일", str(sub["openDt"].iloc[0]))]
-    for i in range(0, len(items), per_row):
-        for c, (k, v) in zip(st.columns(per_row), items[i:i + per_row]):
-            c.metric(k, v)
-
-
-def trend_charts(sub):
-    f = px.area(sub, x="date", y="audiCnt", labels={"date": "", "audiCnt": "하루 관객"},
-                color_discrete_sequence=[GOLD])
-    st.plotly_chart(style(f, 280))
-    heading("순위 궤적", "위로 갈수록 높은 순위입니다.")
-    f = go.Figure(go.Scatter(x=sub["date"], y=sub["rank"], mode="lines+markers",
-                             line=dict(color=RED, width=3, shape="hv"), marker=dict(size=7),
-                             hovertemplate="%{x|%m/%d} %{y}위<extra></extra>"))
-    f.update_yaxes(range=[10.5, 0.5], dtick=1)
-    st.plotly_chart(style(f, 280))
-
-
 # ------------------------------------------------------------------
-# 사이드바
+# 화면 1: 어제의 박스오피스
 # ------------------------------------------------------------------
-st.sidebar.markdown("### 🎟️ 오늘 극장가")
-try:
-    q_year = int(st.query_params.get("y", 2025))
-except ValueError:
-    q_year = 2025
-year = st.sidebar.radio(
-    "연도", YEARS, index=YEARS.index(q_year) if q_year in YEARS else 1, key="year",
-    format_func=lambda y: f"{y}년" + (" (어제까지)" if y == TODAY.year else ""))
-
-df = load_year(year, API_KEY)
-if df.empty:
-    st.error(f"{year}년 데이터를 불러오지 못했습니다. KOBIS_API_KEY가 등록돼 있는지, "
-             f"또는 movie_data_{year}.csv 파일이 있는지 확인해 주세요.")
-    st.stop()
-
-months = sorted(int(m) for m in df["월"].dropna().unique())
-if len(months) > 1:
-    m_from, m_to = st.sidebar.select_slider(
-        "분석 기간 (월)", options=months, value=(months[0], months[-1]),
-        format_func=lambda x: f"{x}월", key=f"months_{year}")
-else:
-    m_from = m_to = months[0]
-st.sidebar.caption(f"{year}년 분석은 매일 박스오피스 10위 안에 든 영화만 대상으로 합니다. "
-                   f"데이터는 {df['date'].max():%Y-%m-%d}까지입니다.")
-st.sidebar.divider()
-st.sidebar.caption(f"KOBIS 연결: {'완료' if API_KEY else '키 없음'}")
-st.sidebar.caption(f"TMDB 포스터 연결: {'완료' if TMDB_KEY else '키 없음'}")
-
-filtered = df[df["월"].between(m_from, m_to)].copy()
-if filtered.empty:
-    st.info("선택한 기간에 데이터가 없습니다. 기간을 넓혀 주세요.")
-    st.stop()
-
-# ------------------------------------------------------------------
-# 헤더
-# ------------------------------------------------------------------
-st.markdown('<div class="topbar"><b>오늘 극장가</b><span>한국 박스오피스를 한눈에</span></div>',
-            unsafe_allow_html=True)
-
-SECTIONS = ["🎞️ 어제의 박스오피스", "📅 한 해의 흐름", "🏆 흥행작 해부", "🔍 영화 하나 파고들기"]
-start = SECTIONS[3] if st.query_params.get("movie") else SECTIONS[0]
-if hasattr(st, "segmented_control"):
-    nav = st.segmented_control("메뉴", SECTIONS, default=start, label_visibility="collapsed", key="nav") or SECTIONS[0]
-else:
-    nav = st.radio("메뉴", SECTIONS, index=SECTIONS.index(start), horizontal=True,
-                   label_visibility="collapsed", key="nav")
-
-# ------------------------------------------------------------------
-# 탭 1: 최신 박스오피스
-# ------------------------------------------------------------------
-if nav == SECTIONS[0]:
+def tab_today():
+    heading("어제의 박스오피스", "포스터를 옆으로 넘기면 아래 수치가 그 영화의 것으로 바뀝니다. 포스터를 누르면 영화 하나 파고들기로 이동합니다.")
     if not API_KEY:
         st.warning("Streamlit Secrets에 KOBIS_API_KEY를 등록하면 최신 순위가 표시됩니다.")
-    else:
+        return
+    try:
+        with st.spinner("최신 순위를 불러오는 중입니다"):
+            live, latest = get_latest_boxoffice(API_KEY)
+    except Exception as e:
+        st.warning(f"최신 박스오피스를 불러오지 못했습니다: {e}")
+        return
+    live = live.sort_values("rank").reset_index(drop=True)
+    prefetch_posters(list(zip(live["movieNm"], live["openDt"])))
+    ld = pd.to_datetime(latest)
+    st.caption(f"집계 기준일 {ld.year}년 {ld.month}월 {ld.day}일")
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("10위권 하루 관객", f"{int(live['audiCnt'].sum()):,}명")
+    c2.metric("10위권 하루 매출", f"{live['salesAmt'].sum() / 1e8:,.1f}억 원")
+    c3.metric("1위의 관객 비중", f"{live.loc[0, 'audiCnt'] / live['audiCnt'].sum():.0%}")
+
+    items = []
+    for _, r in live.iterrows():
         try:
-            with st.spinner("최신 순위를 불러오는 중입니다"):
-                live, latest = get_latest_boxoffice(API_KEY)
-        except Exception as e:
-            st.warning(f"최신 박스오피스를 불러오지 못했습니다: {e}")
+            days = f"{(ld - pd.to_datetime(r['openDt'])).days + 1:,}일째"
+        except Exception:
+            days = "알 수 없음"
+        if str(r.get("rankOldAndNew")) == "NEW":
+            mv = "신규 진입"
+        elif r["rankInten"] > 0:
+            mv = f"▲ {int(r['rankInten'])}계단"
+        elif r["rankInten"] < 0:
+            mv = f"▼ {abs(int(r['rankInten']))}계단"
         else:
-            live = live.sort_values("rank").reset_index(drop=True)
-            prefetch_posters(list(zip(live["movieNm"], live["openDt"])))
-            top = live.iloc[0]
-            try:
-                days = (pd.to_datetime(latest) - pd.to_datetime(top["openDt"])).days + 1
-                day_txt = f"개봉 {days}일째"
-            except Exception:
-                day_txt = "개봉일 미상"
+            mv = "변동 없음"
+        items.append(dict(
+            rank=int(r["rank"]), title=r["movieNm"], poster=poster(r["movieNm"], r["openDt"]),
+            code=str(r["movieCd"]),
+            stats=[("하루 관객", f"{int(r['audiCnt']):,}명"), ("누적 관객", f"{int(r['audiAcc']):,}명"),
+                   ("스크린", f"{int(r['scrnCnt']):,}개"), ("개봉일차", f"개봉 {days}"),
+                   ("개봉일", str(r["openDt"])), ("전일 대비", mv)]))
+    carousel(items)
 
-            st.markdown(
-                f'<div class="feat"><a href="{movie_href(top["movieCd"], top["movieNm"], top["openDt"], TODAY.year)}" target="_self">{img_tag(top["movieNm"], top["openDt"])}</a>'
-                f'<div class="tx"><span class="crown">{esc(latest)} 1위</span>'
-                f'<div class="t"><a class="tl" href="{movie_href(top["movieCd"], top["movieNm"], top["openDt"], TODAY.year)}" target="_self">{esc(top["movieNm"])}</a></div>'
-                f'<div class="stats">'
-                f'<div><b>{int(top["audiCnt"]):,}명</b><span>하루 관객</span></div>'
-                f'<div><b>{int(top["audiAcc"]):,}명</b><span>누적 관객</span></div>'
-                f'<div><b>{int(top["scrnCnt"]):,}개</b><span>스크린</span></div>'
-                f'<div><b>{day_txt}</b><span>{esc(top["openDt"])} 개봉</span></div>'
-                f'</div></div></div>', unsafe_allow_html=True)
+    heading("관객을 나눠 가진 모양", "면적이 클수록 하루 관객이 많습니다.")
+    f = px.treemap(live, path=[px.Constant("10위권"), "movieNm"], values="audiCnt",
+                   color="audiCnt", color_continuous_scale=SCALE)
+    f.update_traces(texttemplate="<b>%{label}</b><br>%{value:,}명", marker_line_color="rgba(127,127,127,.4)")
+    st.plotly_chart(style(f, 400))
 
-            c1, c2, c3 = st.columns(3)
-            c1.metric("10위권 하루 관객", f"{int(live['audiCnt'].sum()):,}명")
-            c2.metric("10위권 하루 매출", f"{live['salesAmt'].sum() / 1e8:.1f}억 원")
-            c3.metric("1위의 관객 점유", f"{top['audiCnt'] / live['audiCnt'].sum():.0%}")
-
-            heading("2위부터 10위까지", "순위 옆 표시는 전날 대비 변동입니다.")
-            cards = []
-            for _, r in live.iloc[1:].iterrows():
-                if str(r.get("rankOldAndNew")) == "NEW":
-                    mv = '<span class="new">신작 진입</span>'
-                elif r["rankInten"] > 0:
-                    mv = f'<span class="up">▲ {int(r["rankInten"])}</span>'
-                elif r["rankInten"] < 0:
-                    mv = f'<span class="down">▼ {abs(int(r["rankInten"]))}</span>'
-                else:
-                    mv = "변동 없음"
-                cards.append(stub(int(r["rank"]), r["movieNm"], r["openDt"],
-                                  f'{int(r["audiCnt"]):,}명<br>{mv}', r["movieCd"], TODAY.year))
-            grid(cards)
-
-            heading("관객을 나눠 가진 모양", "면적이 클수록 하루 관객이 많습니다.")
-            fig = px.treemap(live, path=[px.Constant("10위권"), "movieNm"], values="audiCnt",
-                             color="audiCnt", color_continuous_scale=SCALE)
-            fig.update_traces(texttemplate="<b>%{label}</b><br>%{value:,}명",
-                              marker_line_color="rgba(127,127,127,.4)")
-            st.plotly_chart(style(fig, 420))
 
 # ------------------------------------------------------------------
-# 탭 2: 시장 흐름
+# 화면 2: 연도별 비교
 # ------------------------------------------------------------------
-if nav == SECTIONS[1]:
-    total_a = int(filtered["audiCnt"].sum())
-    total_s = int(filtered["salesAmt"].sum())
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("관객 수", f"{total_a:,}명")
-    k2.metric("매출액", f"{total_s / 1e8:,.0f}억 원")
-    k3.metric("평균 티켓 가격", f"{total_s / total_a:,.0f}원")
-    k4.metric("분석 영화", f"{filtered['movieCd'].nunique()}편")
-    st.caption("선택 기간 동안 일별 10위권에 든 영화들의 실적 합계입니다.")
+def tab_compare():
+    heading("연도별 비교", "최근 3년의 한국 영화시장을 같은 잣대로 견줘 봅니다. 일별 박스오피스 10위 안에 든 영화만 집계합니다.")
+    all_df = load_all()
+    if all_df.empty:
+        st.error("데이터를 불러오지 못했습니다. KOBIS_API_KEY 또는 movie_data CSV 파일을 확인해 주세요.")
+        return
+    last = all_df["date"].max()
+    basis = st.radio("비교 기준", [f"같은 기간 (1월 1일 ~ {last.month}월 {last.day}일)", "각 연도 전체"], horizontal=True)
+    d = all_df
+    if basis.startswith("같은"):
+        d = all_df[all_df["date"].dt.month * 100 + all_df["date"].dt.day <= last.month * 100 + last.day]
+    years = sorted(int(y) for y in d["연도"].unique())
+    cmap = {f"{y}년": YEAR_COLOR[y] for y in YEAR_COLOR}
+    order = {"구분": [f"{y}년" for y in years]}
 
-    daily = filtered.groupby("date", as_index=False).agg(관객=("audiCnt", "sum"), 요일=("요일", "first"))
-    start = daily["date"].min() - pd.Timedelta(days=int(daily["date"].min().weekday()))
-    daily["주"] = (daily["date"] - start).dt.days // 7
-    pivot = daily.pivot_table(index="요일", columns="주", values="관객", aggfunc="sum").reindex(range(7))
-    labels = [(start + pd.Timedelta(weeks=int(w))).strftime("%m/%d") for w in pivot.columns]
+    agg = d.groupby("연도").agg(관객=("audiCnt", "sum"), 매출=("salesAmt", "sum"), 영화수=("movieCd", "nunique"))
+    agg["티켓가"] = agg["매출"] / agg["관객"]
+    for c, (i, y) in zip(st.columns(len(years)), enumerate(years)):
+        r, p = agg.loc[y], (agg.loc[years[i - 1]] if i else None)
+        with c:
+            st.markdown(f'<div class="yr">{y}년</div>', unsafe_allow_html=True)
+            st.metric("관객 수", f"{int(r['관객']):,}명", pct(r["관객"], p["관객"]) if p is not None else None, delta_color="off")
+            st.metric("매출액", f"{int(r['매출'] / 1e8):,}억 원", pct(r["매출"], p["매출"]) if p is not None else None, delta_color="off")
+            st.metric("평균 티켓 가격", f"{r['티켓가']:,.0f}원", pct(r["티켓가"], p["티켓가"]) if p is not None else None, delta_color="off")
+            st.metric("10위권에 든 영화", f"{int(r['영화수']):,}편", pct(r["영화수"], p["영화수"]) if p is not None else None, delta_color="off")
+    st.caption("각 수치 아래 퍼센트는 바로 앞 연도와 비교한 변화율입니다.")
 
-    heading("관객이 몰린 날", "칸 하나가 하루입니다. 진할수록 10위권 관객 합계가 큽니다.")
-    hm = go.Figure(go.Heatmap(
-        z=pivot.values, x=labels, y=WEEK, colorscale=SCALE, xgap=3, ygap=3, showscale=False,
-        hovertemplate="%{x} 주 시작 %{y}요일<br>%{z:,.0f}명<extra></extra>"))
-    hm.update_yaxes(autorange="reversed")
-    st.plotly_chart(style(hm, 300))
+    mo = d.groupby(["연도", "월"], as_index=False).agg(관객=("audiCnt", "sum"), 매출=("salesAmt", "sum"))
+    mo["월명"] = mo["월"].map(lambda m: f"{m}월")
+    mo["구분"] = mo["연도"].map(lambda y: f"{y}년")
+    mo["티켓가"] = mo["매출"] / mo["관객"]
+    heading("월별 관객", "달마다 극장을 찾은 관객 수를 연도별로 겹쳐 봅니다.")
+    f = px.line(mo, x="월명", y="관객", color="구분", markers=True, color_discrete_map=cmap,
+                category_orders={**order, "월명": MONTHS}, labels={"월명": "", "관객": "관객 수(명)"})
+    f.update_traces(line_width=3, marker_size=8)
+    st.plotly_chart(style(f, 380))
 
     a, b = st.columns(2)
     with a:
-        heading("월별 관객", "")
-        monthly = filtered.groupby("월", as_index=False).agg(관객=("audiCnt", "sum"), 매출=("salesAmt", "sum"))
-        monthly["티켓가"] = monthly["매출"] / monthly["관객"]
-        f = px.bar(monthly, x="월", y="관객", color="관객", color_continuous_scale=SCALE)
-        f.update_xaxes(dtick=1)
-        st.plotly_chart(style(f, 320))
+        heading("요일별 하루 평균 관객", "")
+        day = d.groupby(["연도", "date"], as_index=False)["audiCnt"].sum()
+        day["요일명"] = day["date"].dt.dayofweek.map(lambda i: WEEK[i])
+        wk = day.groupby(["연도", "요일명"], as_index=False)["audiCnt"].mean()
+        wk["구분"] = wk["연도"].map(lambda y: f"{y}년")
+        f = px.bar(wk, x="요일명", y="audiCnt", color="구분", barmode="group", color_discrete_map=cmap,
+                   category_orders={**order, "요일명": WEEK}, labels={"요일명": "", "audiCnt": "관객 수(명)"})
+        st.plotly_chart(style(f, 340))
     with b:
-        heading("요일별 평균 관객", "")
-        wk = daily.groupby("요일", as_index=False)["관객"].mean()
-        wk["요일명"] = wk["요일"].map(lambda i: WEEK[i])
-        f = px.bar(wk, x="요일명", y="관객", color="관객", color_continuous_scale=SCALE)
-        st.plotly_chart(style(f, 320))
+        heading("월별 평균 티켓 가격", "")
+        f = px.line(mo, x="월명", y="티켓가", color="구분", markers=True, color_discrete_map=cmap,
+                    category_orders={**order, "월명": MONTHS}, labels={"월명": "", "티켓가": "원"})
+        f.update_traces(line_width=3, marker_size=8)
+        st.plotly_chart(style(f, 340))
 
-    heading("티켓 한 장의 평균 가격", "할인 행사나 특별관 비중에 따라 달라집니다.")
-    f = px.line(monthly, x="월", y="티켓가", markers=True, color_discrete_sequence=[RED])
-    f.update_traces(line_width=3, marker_size=9)
-    f.update_xaxes(dtick=1)
-    st.plotly_chart(style(f, 300))
+    mv = d.groupby(["연도", "movieCd", "movieNm"], as_index=False)["audiCnt"].sum()
+    conc = []
+    for y, g in mv.groupby("연도"):
+        g = g.sort_values("audiCnt", ascending=False)
+        conc.append({"구분": f"{int(y)}년", "비중": g.head(3)["audiCnt"].sum() / g["audiCnt"].sum() * 100})
+    heading("흥행 쏠림", "그해 관객 가운데 상위 3편이 가져간 몫입니다. 높을수록 소수의 영화에 관객이 몰렸다는 뜻입니다.")
+    f = px.bar(pd.DataFrame(conc), x="구분", y="비중", color="구분", color_discrete_map=cmap,
+               category_orders=order, labels={"구분": "", "비중": "상위 3편 비중(%)"}, text="비중")
+    f.update_traces(texttemplate="%{y:.1f}%", textposition="outside")
+    f.update_layout(showlegend=False)
+    st.plotly_chart(style(f, 320, y=".0f"))
+
+    heading("해마다 가장 많이 본 영화 5편", "")
+    for c, y in zip(st.columns(len(years)), years):
+        t = mv[mv["연도"] == y].nlargest(5, "audiCnt").sort_values("audiCnt")
+        f = px.bar(t, x="audiCnt", y="movieNm", orientation="h", color_discrete_sequence=[YEAR_COLOR[y]],
+                   labels={"audiCnt": "관객 수(명)", "movieNm": ""}, title=f"{y}년")
+        f.update_layout(showlegend=False)
+        c.plotly_chart(style(f, 320, x=",", y=None))
+
 
 # ------------------------------------------------------------------
-# 영화별 집계
+# 화면 3: 흥행작 해부
 # ------------------------------------------------------------------
-movie_stats = (
-    filtered.groupby(["movieCd", "movieNm"], as_index=False)
-    .agg(개봉일=("openDt", "first"), 관객수=("audiCnt", "sum"), 매출액=("salesAmt", "sum"),
-         상영횟수=("showCnt", "sum"), 평균스크린수=("scrnCnt", "mean"), TOP10일수=("date", "nunique"),
-         최고순위=("rank", "min"))
-)
-movie_stats["회당관객"] = movie_stats["관객수"] / movie_stats["상영횟수"].replace(0, pd.NA)
-ranked = movie_stats.sort_values("관객수", ascending=False).reset_index(drop=True)
+def tab_hits():
+    heading("흥행작 해부", "기간을 고르고 그 사이 가장 많이 본 영화와 상영 기회의 관계를 살펴봅니다.")
+    c1, c2 = st.columns([1, 3])
+    year = c1.selectbox("연도", YEARS[::-1], format_func=lambda y: f"{y}년" + (" (어제까지)" if y == TODAY.year else ""))
+    df = load_year(year, API_KEY)
+    if df.empty:
+        st.error(f"{year}년 데이터를 불러오지 못했습니다. KOBIS_API_KEY 또는 movie_data_{year}.csv 파일을 확인해 주세요.")
+        return
+    months = sorted(int(m) for m in df["월"].dropna().unique())
+    if len(months) > 1:
+        m_from, m_to = c2.select_slider("기간 (월)", options=months, value=(months[0], months[-1]),
+                                        format_func=lambda x: f"{x}월", key=f"m_{year}")
+    else:
+        m_from = m_to = months[0]
+    filtered = df[df["월"].between(m_from, m_to)]
+    if filtered.empty:
+        st.info("선택한 기간에 데이터가 없습니다.")
+        return
+    st.caption(f"{year}년 {m_from}월 ~ {m_to}월, 일별 10위 안에 든 영화 {filtered['movieCd'].nunique()}편 기준")
 
-# ------------------------------------------------------------------
-# 탭 3: 흥행작
-# ------------------------------------------------------------------
-if nav == SECTIONS[2]:
+    ms = (filtered.groupby(["movieCd", "movieNm"], as_index=False)
+          .agg(개봉일=("openDt", "first"), 관객수=("audiCnt", "sum"), 매출액=("salesAmt", "sum"),
+               상영횟수=("showCnt", "sum"), 평균스크린수=("scrnCnt", "mean"), TOP10일수=("date", "nunique"),
+               최고순위=("rank", "min")))
+    ms["회당관객"] = ms["관객수"] / ms["상영횟수"].replace(0, np.nan)
+    ranked = ms.sort_values("관객수", ascending=False).reset_index(drop=True)
     top10 = ranked.head(10)
     prefetch_posters(list(zip(top10["movieNm"], top10["개봉일"])))
-    share3 = top10["관객수"].head(3).sum() / ranked["관객수"].sum()
-    heading("기간 내 흥행 TOP 10", f"상위 3편이 분석 대상 전체 관객의 {share3:.0%}를 가져갔습니다.")
-    grid([stub(i + 1, r["movieNm"], r["개봉일"], f'관객 {int(r["관객수"]):,}명<br>개봉 {r["개봉일"]}',
-               r["movieCd"], year)
-          for i, r in top10.iterrows()])
 
-    heading("상영 기회와 관객", "버블이 클수록 스크린이 많았고, 붉을수록 상영 한 회당 관객이 많았습니다.")
-    sc = ranked.copy()
-    sc["이름"] = [n if i < 8 else "" for i, n in enumerate(sc["movieNm"])]
-    f = px.scatter(sc, x="상영횟수", y="관객수", size="평균스크린수", color="회당관객", text="이름",
-                   hover_name="movieNm", color_continuous_scale=SCALE,
-                   hover_data={"이름": False, "상영횟수": ":,", "관객수": ":,", "회당관객": ":.1f"})
-    f.update_traces(textposition="top center")
-    st.plotly_chart(style(f, 480))
-    st.caption("상영 횟수와 관객 수가 함께 움직이더라도 상영 기회가 흥행의 원인이라고 단정할 수는 없습니다. "
-               "흥행하는 영화에 상영관이 더 배정되는 반대 방향의 영향도 있기 때문입니다.")
+    heading("기간 내 흥행 TOP 10", f"상위 3편이 이 기간 관객의 {ranked['관객수'].head(3).sum() / ranked['관객수'].sum():.0%}를 차지했습니다.")
+    items = []
+    for i, (_, r) in enumerate(top10.iterrows()):
+        items.append(dict(
+            rank=i + 1, title=r["movieNm"], poster=poster(r["movieNm"], r["개봉일"]), code=str(r["movieCd"]),
+            stats=[("누적 관객", f"{int(r['관객수']):,}명"), ("매출액", f"{r['매출액'] / 1e8:,.1f}억 원"),
+                   ("상영 횟수", f"{int(r['상영횟수']):,}회"), ("평균 스크린", f"{r['평균스크린수']:,.0f}개"),
+                   ("10위권 일수", f"{int(r['TOP10일수'])}일"), ("개봉일", str(r["개봉일"]))]))
+    carousel(items)
 
+    heading("상영 기회와 관객", "점 하나가 영화 한 편이고, 점이 클수록 스크린이 많았습니다. 점선은 상영 횟수에 따른 관객 수의 추세(회귀선)입니다.")
+    sc = ranked.dropna(subset=["상영횟수", "관객수"]).copy()
+    if len(sc) >= 3:
+        x = sc["상영횟수"].astype(float).to_numpy()
+        y = sc["관객수"].astype(float).to_numpy()
+        slope, icpt = np.polyfit(x, y, 1)
+        ss = ((y - y.mean()) ** 2).sum()
+        r2 = 1 - ((y - (slope * x + icpt)) ** 2).sum() / ss if ss else 0.0
+        sc["이름"] = [n if i < 8 else "" for i, n in enumerate(sc["movieNm"])]
+        f = px.scatter(sc, x="상영횟수", y="관객수", size="평균스크린수", text="이름", hover_name="movieNm",
+                       color_discrete_sequence=["#E98A93"], opacity=0.75,
+                       hover_data={"이름": False, "상영횟수": ":,", "관객수": ":,", "평균스크린수": ":,.0f"},
+                       labels={"상영횟수": "누적 상영 횟수(회)", "관객수": "누적 관객 수(명)"})
+        xs = np.array([x.min(), x.max()])
+        f.add_trace(go.Scatter(x=xs, y=slope * xs + icpt, mode="lines", line=dict(color=RED, width=3, dash="dash"),
+                               hoverinfo="skip", name="회귀선"))
+        f.update_traces(textposition="top center")
+        f.update_layout(showlegend=False)
+        st.plotly_chart(style(f, 480, x=","))
+        k1, k2, k3 = st.columns(3)
+        k1.metric("상영 1회가 늘 때 관객 증가", f"{slope:+,.1f}명")
+        k2.metric("설명력(결정계수 R²)", f"{r2:.2f}")
+        k3.metric("분석 영화", f"{len(sc):,}편")
+        st.caption(f"이 기간에는 상영 횟수가 1회 늘어날 때마다 관객 수가 평균 {slope:,.1f}명 더 많은 경향이 있습니다. "
+                   "다만 상영 기회가 관객을 만든 것인지, 관객이 많은 영화에 상영관이 더 배정된 것인지는 이 분석만으로 구분할 수 없습니다.")
+    else:
+        st.info("회귀선을 그리려면 영화가 3편 이상 필요합니다.")
+
+    heading("한 회차를 가장 알차게 채운 영화", "TOP 10 가운데 상영 1회당 관객이 많은 순서입니다.")
     f = px.bar(top10.sort_values("회당관객"), x="회당관객", y="movieNm", orientation="h",
-               color="회당관객", color_continuous_scale=SCALE,
-               labels={"회당관객": "상영 1회당 관객(명)", "movieNm": ""})
-    heading("한 회차를 가장 알차게 채운 영화", "TOP 10 중 상영 1회당 관객이 많은 순서입니다.")
-    st.plotly_chart(style(f, 400))
-
-# ------------------------------------------------------------------
-# 탭 4: 영화 탐색기
-# ------------------------------------------------------------------
-if nav == SECTIONS[3]:
-    ex = (df.groupby(["movieCd", "movieNm"], as_index=False)
-            .agg(관객수=("audiCnt", "sum"), 개봉일=("openDt", "first"))
-            .sort_values("관객수", ascending=False))
-    ex["movieCd"] = ex["movieCd"].astype(str)
-    names = dict(zip(ex["movieCd"], ex["movieNm"]))
-    codes = list(names)
-    want = str(st.query_params.get("movie", ""))
-    code = st.selectbox("영화 선택", codes, index=codes.index(want) if want in codes else 0,
-                        format_func=lambda c: names[c])
-    row = ex[ex["movieCd"] == code].iloc[0]
-    sub = df[df["movieCd"].astype(str) == code].sort_values("date")
-
-    l, r = st.columns([1, 3])
-    with l:
-        st.markdown(stub(None, row["movieNm"], row["개봉일"], f'개봉 {row["개봉일"]}'),
-                    unsafe_allow_html=True)
-    with r:
-        movie_numbers(sub, per_row=3)
-    trend_charts(sub)
+               color="회당관객", color_continuous_scale=SCALE, labels={"회당관객": "상영 1회당 관객(명)", "movieNm": ""})
+    st.plotly_chart(style(f, 400, x=",", y=None))
 
     with st.expander("전체 영화 표와 CSV 내려받기"):
         detail = ranked.rename(columns={"movieCd": "영화 코드", "movieNm": "영화명"})
@@ -570,7 +565,83 @@ if nav == SECTIONS[3]:
         st.download_button("CSV 내려받기", detail.to_csv(index=False, encoding="utf-8-sig"),
                            file_name=f"movie_analysis_{year}.csv", mime="text/csv")
 
-st.caption("출처: 영화진흥위원회 KOBIS 일별 박스오피스, 포스터 TMDB. 연도별 분석은 일별 10위권 영화에 한정됩니다.")
 
+# ------------------------------------------------------------------
+# 화면 4: 영화 하나 파고들기
+# ------------------------------------------------------------------
+def movie_numbers(sub, per_row=3):
+    acc = sub["audiAcc"].max()
+    acc = acc if pd.notna(acc) else sub["audiCnt"].sum()
+    items = [("누적 관객", f"{int(acc):,}명"), ("하루 최다 관객", f"{int(sub['audiCnt'].max()):,}명"),
+             ("최고 순위", f"{int(sub['rank'].min())}위"), ("10위권 일수", f"{sub['date'].nunique()}일"),
+             ("개봉일", str(sub["openDt"].iloc[0]))]
+    for i in range(0, len(items), per_row):
+        for c, (k, v) in zip(st.columns(per_row), items[i:i + per_row]):
+            c.metric(k, v)
+
+
+def tab_find():
+    heading("영화 하나 파고들기", "최근 3년 기록 안에서 영화 한 편의 박스오피스 흐름을 따라갑니다.")
+    d = load_all()
+    if d.empty:
+        st.error("데이터를 불러오지 못했습니다. KOBIS_API_KEY 또는 movie_data CSV 파일을 확인해 주세요.")
+        return
+    ex = (d.groupby("movieCd", as_index=False)
+          .agg(movieNm=("movieNm", "first"), 개봉일=("openDt", "first"), 관객수=("audiCnt", "sum"))
+          .sort_values("관객수", ascending=False))
+    ex["movieCd"] = ex["movieCd"].astype(str)
+    names = dict(zip(ex["movieCd"], ex["movieNm"]))
+    codes = list(names)
+    want = str(st.query_params.get("movie", ""))
+    code = st.selectbox("영화 선택", codes, index=codes.index(want) if want in codes else 0,
+                        format_func=lambda c: names[c])
+    row = ex[ex["movieCd"] == code].iloc[0]
+    sub = d[d["movieCd"].astype(str) == code].sort_values("date")
+    info = tmdb_match(row["movieNm"], row["개봉일"])
+    purl = info.get("poster", "")
+    img = f'<img src="{esc(purl)}" alt="">' if purl else f'<div class="ph">{esc(row["movieNm"])}</div>'
+    tmdb_url = (f"https://www.themoviedb.org/movie/{info['id']}" if info.get("id")
+                else f"https://www.themoviedb.org/search?query={quote(row['movieNm'])}")
+    label = "TMDB에서 이 영화 보기" if info.get("id") else "TMDB에서 검색하기"
+
+    l, r = st.columns([1, 3])
+    with l:
+        st.markdown(f'<div class="pv">{img}</div>', unsafe_allow_html=True)
+    with r:
+        st.markdown(f'<div class="h" style="margin-top:0">{esc(row["movieNm"])}</div>'
+                    f'<a class="pill" href="{esc(tmdb_url)}" target="_blank" rel="noopener">{label}</a>',
+                    unsafe_allow_html=True)
+        movie_numbers(sub)
+
+    heading("하루 관객", "10위 안에 든 날의 관객 수입니다.")
+    f = px.area(sub, x="date", y="audiCnt", labels={"date": "", "audiCnt": "하루 관객(명)"})
+    f.update_traces(line_color=RED, fillcolor="rgba(212,32,47,.22)")
+    style(f, 280)
+    f.update_xaxes(tickformat="%-m월 %-d일", hoverformat="%Y년 %-m월 %-d일")
+    st.plotly_chart(f)
+
+    heading("순위 궤적", "위로 갈수록 높은 순위입니다.")
+    f = go.Figure(go.Scatter(x=sub["date"], y=sub["rank"], mode="lines+markers",
+                             line=dict(color=RED, width=3, shape="hv"), marker=dict(size=7, color=RED),
+                             hovertemplate="%{x|%-m월 %-d일} %{y}위<extra></extra>"))
+    f.update_yaxes(range=[10.5, 0.5], dtick=1)
+    style(f, 280, y=None)
+    f.update_xaxes(tickformat="%-m월 %-d일")
+    st.plotly_chart(f)
+
+
+# ------------------------------------------------------------------
+# 상단 고정 내비게이션
+# ------------------------------------------------------------------
+start = SECTIONS[3] if st.query_params.get("movie") else SECTIONS[0]
+with st.container(key="topnav"):
+    a, b = st.columns([1, 3.4], vertical_alignment="center")
+    a.markdown('<div class="brand">🎟️ 오늘 극장가</div>', unsafe_allow_html=True)
+    nav = b.radio("메뉴", SECTIONS, index=SECTIONS.index(start), horizontal=True,
+                  label_visibility="collapsed", key="nav")
+
+{SECTIONS[0]: tab_today, SECTIONS[1]: tab_compare, SECTIONS[2]: tab_hits, SECTIONS[3]: tab_find}[nav]()
+
+st.caption("출처: 영화진흥위원회 KOBIS 일별 박스오피스, 포스터 TMDB. 연도별 분석은 일별 10위권 영화에 한정됩니다.")
 if st.session_state.get("tmdb_err"):
-    st.sidebar.warning(f"포스터 불러오기 오류: {st.session_state['tmdb_err']}")
+    st.caption(f"포스터 불러오기 오류: {st.session_state['tmdb_err']}")
