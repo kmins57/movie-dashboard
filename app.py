@@ -94,6 +94,7 @@ def find_segments(sales: pd.Series, n_splits: int = 4, minseg: int = 8):
 
 _found = find_segments(wk.sales_eok)
 SEGMENTS = [(a, b, SEG_NAMES[i] if len(_found) == len(SEG_NAMES) else f"구간{i + 1}") for i, (a, b) in enumerate(_found)]
+NETFLIX = {"광고형": 7000, "스탠다드": 13500, "프리미엄": 17000}   # 월 구독료(원), 월정액연구소 2026.8.11 기준
 MIN_WAGE = {2016: 6030, 2017: 6470, 2018: 7530, 2019: 8350, 2020: 8590, 2021: 8720, 2022: 9160, 2023: 9620, 2024: 9860, 2025: 10030}  # 최저임금위원회, 시간당(원)
 PHASES = [("2020-02-09", "2020-05-05", "코로나 확산 초기"), ("2020-05-06", "2020-08-15", "생활 속 거리두기"),
           ("2020-08-16", "2020-10-11", "거리두기 2~2.5단계"), ("2020-10-12", "2020-11-18", "거리두기 1단계"),
@@ -139,14 +140,14 @@ md('<div class="sub">코로나가 끝난 지 4년, 한국 영화관객은 왜 �
 p25 = yr.loc[2025]
 fee_pre, fee_now = int(hikes.iloc[1].주말), int(hikes.iloc[-1].주말)      # 코로나 이전(2018.4~) 주말 정가 → 현재 주말 정가
 k = st.columns(4)
-kpi(k[0], "연 관객 수", f"{p25.관객만 / PRE.관객만 * 100:,.0f}%", "2025년, 코로나 이전 평균 대비")
-kpi(k[1], "전국 스크린 수", f"{p25.스크린수:,.0f}개", f"코로나 이전 평균 {PRE.스크린수:,.0f}개")
-kpi(k[2], "주말 일반 관람 정가", f"{(fee_now / fee_pre - 1) * 100:+.0f}%", f"{fee_pre:,}원 → {fee_now:,}원")
-kpi(k[3], f"주간 매출 ({START_STALL.year}.{START_STALL.month} 이후)", f"{ratio_now:,.0f}%", "코로나 이전 대비")
-md('<div class="note">코로나 이전 = 연간 지표는 2016~2019년 평균, 주간 매출은 2016년 1월~2020년 2월 평균입니다.</div>')
+kpi(k[0], "전국 스크린 수", f"{p25.스크린수:,.0f}개", f"코로나 이전 평균 {PRE.스크린수:,.0f}개")
+kpi(k[1], "연 관객 수", f"{p25.관객만 / PRE.관객만 * 100:,.0f}%", "2025년, 코로나 이전 평균 대비")
+kpi(k[2], f"주간 매출 ({START_STALL.year}.{START_STALL.month} 이후)", f"{ratio_now:,.0f}%", "코로나 이전 대비")
+kpi(k[3], "주말 일반 관람 정가", f"{(fee_now / fee_pre - 1) * 100:+.0f}%", f"{fee_pre:,}원 → {fee_now:,}원")
+md('<div class="note" style="margin-top:1.4rem;">코로나 이전 = 연간 지표는 2016~2019년 평균, 주간 매출은 2016년 1월~2020년 2월 평균입니다.</div>')
 st.write("")
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(["① 관객은 언제 무너졌나", "② 가격으로 메울 수 있나", "③ 감염병으로 설명되나",
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(["① 관객은 언제 무너졌나", "② 관람료는 부담이 됐나", "③ 감염병으로 설명되나",
                                               "④ 스크린은 그대로인가", "⑤ 한국 영화 vs 외국 영화", "⑥ 공급과 OTT", "⑦ 소비자는 뭐라고 하나"])
 
 # ------------------------------------------------------------------ ① 이변
@@ -167,21 +168,32 @@ with tab1:
         f"- 코로나 이후 가장 많이 회복한 해는 {best_after}년({yr.loc[best_after,'관객만']:,.0f}만 명, 코로나 이전의 {yr.loc[best_after,'관객만']/PRE.관객만*100:.0f}%)이었고, "
         f"그 뒤 다시 줄어 2025년에는 한 번 더 내려갔습니다. 일시적 회복 지연이 아니라 회복이 이어지지 못한 것입니다.")
 
-    md("#### 그 주에는 무슨 일이 있었나 (시점을 골라 보세요)")
-    mom = st.radio("바로 가기", list(MOMENTS), horizontal=True, key="mom")
-    if MOMENTS[mom] is None:
-        pick = st.slider("주 선택(해당 주의 마지막 날 기준)", min_value=wk.index.min().date(), max_value=wk.index.max().date(),
-                         value=pd.Timestamp("2022-05-29").date(), step=timedelta(days=7), format="YYYY.MM.DD", key="wk_pick")
-        sel_d = pd.Timestamp(pick)
-    elif MOMENTS[mom] == "last":
-        sel_d = wk.index.max()
-    else:
-        sel_d = pd.Timestamp(MOMENTS[mom])
-    sel_d = wk.index[wk.index.get_indexer([sel_d], method="nearest")[0]]
+    md("#### 그 주에는 무슨 일이 있었나 (그래프의 선을 클릭하거나 슬라이더로 시점을 골라 보세요)")
+    st.session_state.setdefault("wk_pick", pd.Timestamp("2022-05-29").date())
+    ev = st.session_state.get("wk_chart")                       # 직전 실행에서 그래프를 클릭했다면 그 주로 이동
+    try:
+        pts = ev["selection"]["points"] if ev else []
+    except Exception:
+        pts = []
+    if pts:
+        clicked = pd.Timestamp(pts[0]["x"]).normalize()
+        if st.session_state.get("last_click") != clicked:
+            st.session_state["last_click"] = clicked
+            st.session_state["wk_pick"] = wk.index[wk.index.get_indexer([clicked], method="nearest")[0]].date()
+
+    def _go_moment():
+        v = MOMENTS[st.session_state["mom"]]
+        st.session_state["wk_pick"] = wk.index.max().date() if v == "last" else pd.Timestamp(v).date()
+
+    st.radio("바로 가기", [m_ for m_ in MOMENTS if MOMENTS[m_] is not None], horizontal=True, index=None, key="mom", on_change=_go_moment)
+    pick = st.slider("주 선택(해당 주의 마지막 날 기준)", min_value=wk.index.min().date(), max_value=wk.index.max().date(),
+                     step=timedelta(days=7), format="YYYY.MM.DD", key="wk_pick")
+    sel_d = wk.index[wk.index.get_indexer([pd.Timestamp(pick)], method="nearest")[0]]
     row = wk.loc[sel_d]
 
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=wk.index, y=wk.sales_eok, mode="lines", name="주간 시장 매출(억 원, 추정)", line=dict(color=RED, width=2)))
+    fig.add_trace(go.Scatter(x=wk.index, y=wk.sales_eok, mode="lines+markers", name="주간 시장 매출(억 원, 추정)", line=dict(color=RED, width=2),
+                             marker=dict(size=5, color=RED), hovertemplate="%{x|%Y.%m.%d} 주 · %{y:,.0f}억 원<extra></extra>"))
     for a_, b_, name in SEGMENTS:
         sg = wk.loc[a_:b_, "sales_eok"]
         fig.add_shape(type="line", x0=a_, x1=b_, y0=sg.mean(), y1=sg.mean(), line=dict(color=DARK, width=1.6, dash="dash"))
@@ -189,7 +201,8 @@ with tab1:
     fig.add_shape(type="line", x0=sel_d, x1=sel_d, y0=0, y1=1, yref="paper", line=dict(color=DARK, width=2))
     fig.add_trace(go.Scatter(x=[sel_d], y=[row.sales_eok], mode="markers", name="선택한 주", marker=dict(color=DARK, size=13, line=dict(color="white", width=2))))
     base_layout(fig, 450, "주간 시장 매출(억 원, 추정)")
-    st.plotly_chart(fig, use_container_width=True)
+    fig.update_layout(hovermode="closest", clickmode="event+select")
+    st.plotly_chart(fig, use_container_width=True, key="wk_chart", on_select="rerun", selection_mode="points")
 
     phase = "코로나 이전" if sel_d < pd.Timestamp(PHASES[0][0]) else next(n for a_, b_, n in PHASES if pd.Timestamp(a_) <= sel_d <= pd.Timestamp(b_))
     covid_known = pd.Timestamp("2020-01-26") <= sel_d <= pd.Timestamp("2023-09-03")
@@ -260,50 +273,57 @@ with tab2:
         f"물가를 고려하면 {(p25.실질관람료/PRE.실질관람료-1)*100:+.1f}%로 거의 그대로입니다(왼쪽 그래프).\n"
         "- 평균 금액이 덜 올랐어도 극장에 갈 때 눈에 보이는 가격은 정가입니다. 영진위 소비자 조사에서는 관람료 부담이 극장 관람을 줄인 가장 큰 이유로 꼽혔습니다(탭 ⑦).")
 
-    md("#### 정가는 물가·임금보다 더 올랐나 (기준 연도를 바꿔 보세요)")
-    bs = st.radio("기준 연도(= 100)", [2016, 2017, 2018, 2019], index=3, horizontal=True, key="idx_base")
-    fee_y = pd.Series({y_: int(hikes[hikes.date <= pd.Timestamp(f"{y_}-12-31")].iloc[-1].주말) for y_ in yr.index})
-    ser = {"주말 정가": fee_y, "실제 평균 결제가": yr.평균관람료, "소비자물가": yr["CPI(2020=100)"], "최저임금(시급)": pd.Series(MIN_WAGE)}
-    colors = {"주말 정가": RED, "실제 평균 결제가": PINK, "소비자물가": GRAY, "최저임금(시급)": DARK}
+    md("#### 정가는 물가보다 얼마나 더 올랐나")
+    fee_y = pd.Series({y_: int(hikes[hikes.date <= pd.Timestamp(f"{y_}-12-31")].iloc[-1].주말) for y_ in yr.index}).loc[2019:2025]
+    cpi_y = yr["CPI(2020=100)"].loc[2019:2025]
+    fee_i, cpi_i = fee_y / fee_y.loc[2019] * 100, cpi_y / cpi_y.loc[2019] * 100
     fig = go.Figure()
-    for name_, sr in ser.items():
-        sr = sr.loc[bs:2025]
-        fig.add_trace(go.Scatter(x=sr.index, y=sr / sr.loc[bs] * 100, mode="lines+markers", name=name_, line=dict(color=colors[name_], width=2.8 if name_ == "주말 정가" else 2)))
-    base_layout(fig, 400, f"{bs}년 = 100")
+    fig.add_trace(go.Scatter(x=fee_i.index, y=fee_i, mode="lines+markers+text", name="주말 일반 관람 정가", line=dict(color=RED, width=3),
+                             text=[""] * (len(fee_i) - 1) + [f"{fee_i.iloc[-1]:.0f}"], textposition="top center"))
+    fig.add_trace(go.Scatter(x=cpi_i.index, y=cpi_i, mode="lines+markers+text", name="소비자물가", line=dict(color=GRAY, width=3),
+                             text=[""] * (len(cpi_i) - 1) + [f"{cpi_i.iloc[-1]:.0f}"], textposition="bottom center"))
+    base_layout(fig, 380, "2019년 = 100 (코로나 직전 해)")
     fig.update_xaxes(tickmode="linear", dtick=1)
+    fig.update_yaxes(range=[90, 145])
     st.plotly_chart(fig, use_container_width=True)
-    chg = {n_: (sr.loc[2025] / sr.loc[bs] - 1) * 100 for n_, sr in ser.items()}
-    md(
-        f"{bs}년부터 2025년까지 **주말 정가는 {chg['주말 정가']:+.0f}%**, 실제 평균 결제가는 {chg['실제 평균 결제가']:+.0f}%, "
-        f"소비자물가는 {chg['소비자물가']:+.0f}%, 최저임금은 {chg['최저임금(시급)']:+.0f}% 변했습니다. "
-        f"정가는 같은 기간 물가보다 {chg['주말 정가'] - chg['소비자물가']:.0f}%p 더 올랐고, 실제로 낸 평균 금액은 물가와 비슷하게 올랐습니다. "
-        "할인을 받지 않으면 눈에 보이는 가격은 정가입니다.")
+    md(f"2019년 이후 주말 정가는 **{fee_i.iloc[-1] - 100:+.0f}%**, 소비자물가는 **{cpi_i.iloc[-1] - 100:+.0f}%** 변했습니다. "
+       f"정가가 물가보다 {fee_i.iloc[-1] - cpi_i.iloc[-1]:.0f}%p 더 올랐습니다.")
 
-    md("#### 내가 영화관에 가면 얼마나 드나 (직접 계산해 보기)")
-    q1, q2, q3 = st.columns(3)
+    md("#### 영화관 한 번, 넷플릭스 한 달과 비교하면 (직접 계산해 보기)")
+    q1, q2, q3, q4 = st.columns(4)
     with q1:
         nvis = st.slider("1년에 영화관에 가는 횟수", min_value=1, max_value=24, value=6, key="calc_n")
     with q2:
         npeo = st.radio("함께 가는 인원", [1, 2, 3, 4], index=1, horizontal=True, format_func=lambda v: f"{v}명", key="calc_p")
     with q3:
         dayk = st.radio("요일", ["주말", "주중"], horizontal=True, key="calc_day")
+    with q4:
+        plan = st.radio("비교할 넷플릭스 요금제", list(NETFLIX), index=1, key="calc_ott")
     f_old, f_new = int(hikes.iloc[1][dayk]), int(hikes.iloc[-1][dayk])      # 코로나 이전 마지막 정가(2018.4~) vs 현재 정가(2022.4~)
-    f_fair = 9000                                                            # 소비자가 가장 많이 꼽은 적정가 '8천~1만 원 미만'의 중간값(가정)
-    cost = {"코로나 이전 정가": f_old * npeo * nvis, "현재 정가": f_new * npeo * nvis, "소비자 적정가(9,000원 가정)": f_fair * npeo * nvis}
-    mc = st.columns(3)
-    mc[0].metric("코로나 이전 정가로 1년", f"{cost['코로나 이전 정가']:,.0f}원")
-    mc[1].metric("현재 정가로 1년", f"{cost['현재 정가']:,.0f}원", f"{cost['현재 정가'] - cost['코로나 이전 정가']:+,.0f}원", delta_color="inverse")
-    mc[2].metric("같은 예산으로 갈 수 있는 횟수", f"{nvis * f_old / f_new:.1f}회", f"{nvis * f_old / f_new - nvis:+.1f}회")
-    fig = go.Figure(go.Bar(x=list(cost), y=list(cost.values()), marker_color=[GRAY, RED, PINK],
-                           text=[f"{v:,.0f}원" for v in cost.values()], textposition="outside"))
-    base_layout(fig, 340, f"연 {nvis}회, {npeo}명, {dayk} 기준 1년 영화관 비용")
-    fig.update_yaxes(range=[0, max(cost.values()) * 1.2])
+    per_visit = f_new * npeo
+    m_cost = NETFLIX[plan]
+    year_cinema_old, year_cinema_new = f_old * npeo * nvis, f_new * npeo * nvis
+    year_ott = m_cost * 12
+    mc = st.columns(4)
+    mc[0].metric("영화관 1번 (현재 정가)", f"{per_visit:,}원")
+    mc[1].metric(f"넷플릭스 {plan} 1달", f"{m_cost:,}원")
+    mc[2].metric("영화관 1번 = 넷플릭스", f"{per_visit / m_cost:.1f}달치")
+    mc[3].metric("같은 예산으로 갈 수 있는 횟수", f"{nvis * f_old / f_new:.1f}회", f"{nvis * f_old / f_new - nvis:+.1f}회")
+    names = ["코로나 이전 정가로 1년", "현재 정가로 1년", f"넷플릭스 {plan} 1년"]
+    vals = [year_cinema_old, year_cinema_new, year_ott]
+    fig = go.Figure(go.Bar(x=names, y=vals, marker_color=[GRAY, RED, DARK], text=[f"{v:,.0f}원" for v in vals], textposition="outside"))
+    base_layout(fig, 360, f"연 {nvis}회, {npeo}명, {dayk} 기준 영화관 1년 비용과 넷플릭스 1년 구독료")
+    fig.update_yaxes(range=[0, max(vals) * 1.2])
     st.plotly_chart(fig, use_container_width=True)
-    md(
-        f"- 한 번에 {npeo}명이 가면 {f_new * npeo:,}원이 듭니다. 2025년 최저시급({MIN_WAGE[2025]:,}원)으로 **{f_new * npeo / MIN_WAGE[2025]:.1f}시간** 일한 돈입니다. "
-        f"코로나 이전 정가에서는 {f_old * npeo:,}원, 2019년 최저시급({MIN_WAGE[2019]:,}원) 기준 {f_old * npeo / MIN_WAGE[2019]:.1f}시간이었습니다.\n"
-        f"- 코로나 이전과 같은 돈을 쓰면 연 {nvis}회 보던 사람이 **{nvis * f_old / f_new:.1f}회**만 볼 수 있습니다. "
-        "비용 부담이 관람 횟수를 줄이는 방식으로 나타날 수 있다는 뜻입니다(소비자 조사에서도 관람 빈도 감소 이유 1위가 관람비 부담).")
+    md(f"- 한 번에 {npeo}명이 가면 {per_visit:,}원으로, 넷플릭스 {plan}({m_cost:,}원) **{per_visit / m_cost:.1f}달치**입니다. "
+       f"2025년 최저시급({MIN_WAGE[2025]:,}원)으로는 {per_visit / MIN_WAGE[2025]:.1f}시간 일해야 하는 돈입니다.\n"
+       f"- 연 {nvis}회 가면 영화관에 **{year_cinema_new:,}원**, 넷플릭스는 1년에 **{year_ott:,}원**입니다. "
+       f"영화관에 {nvis}번 가는 돈으로 넷플릭스를 {year_cinema_new / m_cost:.0f}달 볼 수 있습니다.\n"
+       f"- 코로나 이전과 같은 돈을 쓰면 연 {nvis}회 보던 사람이 **{nvis * f_old / f_new:.1f}회**만 볼 수 있습니다. "
+       "소비자 조사에서 관람 빈도가 줄어든 가장 큰 이유가 관람비 부담이었던 것과 이어집니다(탭 ⑦).")
+    md('<div class="note">영화 정가: CGV 일반 2D 관람료 인상표(조사 자료, 코로나 이전 마지막 정가 = 2018.4 인상 후, 현재 = 2022.4 인상 후). 할인·조조·쿠폰은 반영하지 않았습니다. '
+       '넷플릭스 요금: 월정액연구소 「넷플릭스 요금제, 최근 오른 거 맞나? 국내 가격 인상 히스토리」(2026.8.11) 기준 광고형 7,000원·스탠다드 13,500원·프리미엄 17,000원. '
+       '최저임금: 최저임금위원회.</div>')
     md('<div class="note">정가: CGV 일반 2D 관람료 인상표(조사 자료, 코로나 이전 마지막 정가 = 2018.4 인상 후, 현재 = 2022.4 인상 후). '
                 '할인·조조·쿠폰은 반영하지 않았습니다. 적정가 9,000원은 영진위 조사에서 가장 많이 꼽힌 구간 \'8천~1만 원 미만\'의 중간값을 가정한 것입니다. '
                 '최저임금: 최저임금위원회.</div>', unsafe_allow_html=True)
@@ -500,6 +520,10 @@ with tab7:
     fig.update_xaxes(range=[0, 100], ticksuffix="%")
     st.plotly_chart(fig, use_container_width=True)
 
+    pm = st.columns([1, 1, 2])
+    pm[0].metric("관람 빈도가 줄었다", "45.8%")
+    pm[1].metric("관람 빈도가 늘었다", "12.1%")
+    st.write("")
     md("#### 줄었다고 답한 사람들은 왜 줄였나")
     reasons = [("극장 관람비가 부담스러워서", 25.1), ("볼만한 영화가 없어서", 21.5),
                ("OTT에 볼만한 영화·시리즈가 많아서", 17.5), ("극장 개봉 후 OTT·VOD 등으로 볼 수 있어서", 17.4)]
@@ -509,10 +533,17 @@ with tab7:
     fig.update_xaxes(range=[0, 32], ticksuffix="%")
     st.plotly_chart(fig, use_container_width=True)
 
-    m = st.columns(3)
-    m[0].metric("관람 빈도가 줄었다 / 늘었다", "45.8% / 12.1%")
-    m[1].metric("적정 티켓값으로 가장 많이 꼽힌 '8천 원 이상 1만 원 미만'", "41.0%")
-    m[2].metric("현재 일반관 티켓값", "1만 4천~1만 5천 원")
+    md("#### 소비자가 적정하다고 본 티켓값 vs 현재 티켓값")
+    fig = go.Figure()
+    fig.add_trace(go.Bar(y=["소비자가 가장 많이 꼽은 적정 티켓값<br>(41.0%)"], x=[2000], base=[8000], orientation="h", marker_color=PINK,
+                         text=["8,000원 이상 10,000원 미만"], textposition="inside", insidetextanchor="middle", name="적정 티켓값"))
+    fig.add_trace(go.Bar(y=["현재 일반관 티켓값"], x=[1000], base=[14000], orientation="h", marker_color=RED,
+                         text=["14,000~15,000원"], textposition="outside", name="현재 티켓값"))
+    base_layout(fig, 260)
+    fig.update_layout(showlegend=False, bargap=0.45)
+    fig.update_xaxes(range=[6000, 17000], title_text="원", tickvals=[6000, 8000, 10000, 12000, 14000, 16000], tickformat=",")
+    st.plotly_chart(fig, use_container_width=True)
+    md("가장 많이 꼽힌 적정 가격(8천~1만 원 미만)과 현재 티켓값(1만 4천~1만 5천 원) 사이에는 **최소 4,000원, 최대 7,000원**의 차이가 있습니다.")
     md(
         "- 최근 1년 극장 관람이 직전 1년보다 줄었다는 응답이 **45.8%**로, 늘었다는 응답(12.1%)의 약 4배입니다.\n"
         "- 줄었다는 사람들이 꼽은 이유는 **관람비 부담(25.1%)**이 가장 많았고, **볼만한 영화가 없다(21.5%)**, **OTT 관련 이유(17.5%, 17.4%)**가 뒤를 이었습니다.\n"
