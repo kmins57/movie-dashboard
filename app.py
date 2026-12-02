@@ -227,7 +227,7 @@ with tab3:
 
 # ------------------------------------------------------------------ ④ 스크린·공급·OTT
 with tab4:
-    y0, y1 = st.select_slider("연도 범위", options=list(yr.index), value=(2016, 2025), key="yr_rng")
+    y0, y1 = 2016, 2025
     ys = yr.loc[y0:y1]
     r19, r25 = yr.loc[2019], yr.loc[2025]
 
