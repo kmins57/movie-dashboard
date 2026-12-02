@@ -2,7 +2,7 @@ import html
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -23,29 +23,23 @@ SCALE = ["rgba(242,184,75,0.10)", GOLD, RED]
 # ------------------------------------------------------------------
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap');
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
 :root{--surface:rgba(127,127,127,.10);--line:rgba(127,127,127,.30);--gold:#F2B84B;--red:#D6333C}
-html,body,[class*="css"],.stApp{font-family:'Noto Sans KR',sans-serif}
+html,body,[class*="css"],.stApp{font-family:'Pretendard Variable',Pretendard,-apple-system,'Noto Sans KR',sans-serif}
 #MainMenu,footer{visibility:hidden}
-.block-container{padding-top:5rem !important;max-width:1200px}
+.block-container{padding-top:4rem !important;max-width:1200px}
 
-.marquee{position:relative;border-radius:18px;padding:40px 44px 36px;color:#fff;overflow:hidden;
- background:radial-gradient(900px 300px at 85% -10%,rgba(242,184,75,.35),transparent 60%),linear-gradient(135deg,#3b0d14,#14101f 70%);
- border:2px solid var(--gold);margin-bottom:26px}
-.marquee:before,.marquee:after{content:"";position:absolute;left:14px;right:14px;height:8px;
- background:radial-gradient(circle,var(--gold) 3px,transparent 3.5px) 0 0/22px 8px repeat-x}
-.marquee:before{top:6px}.marquee:after{bottom:6px}
-.marquee h1{font-family:'Black Han Sans',sans-serif;font-weight:400;font-size:clamp(34px,5vw,56px);line-height:1.1;margin:0 0 12px;color:#fff;letter-spacing:-1px}
-.marquee p{margin:0;color:#e9d9c0;font-size:15px;max-width:560px;line-height:1.6}
-
-.h{font-family:'Black Han Sans',sans-serif;font-size:26px;margin:34px 0 2px}
+.topbar{display:flex;align-items:baseline;gap:12px;padding:9px 16px;border-radius:10px;border:1px solid var(--line);border-left:4px solid var(--gold);background:var(--surface);margin-bottom:18px}
+.topbar b{font-size:16px;font-weight:800}
+.topbar span{font-size:13px;opacity:.65}
+.h{font-weight:800;font-size:26px;margin:34px 0 2px}
 .sub{opacity:.65;font-size:13.5px;margin-bottom:16px}
 
 .feat{display:flex;gap:26px;padding:20px;border-radius:16px;border:1px solid var(--line);background:var(--surface);flex-wrap:wrap}
 .feat img,.feat .ph{width:190px;aspect-ratio:2/3;border-radius:10px;object-fit:cover;flex:none}
 .feat .tx{flex:1;min-width:240px;display:flex;flex-direction:column;justify-content:center}
 .feat .crown{display:inline-block;width:fit-content;background:var(--gold);color:#1a1a1a;font-weight:700;font-size:12px;padding:3px 10px;border-radius:99px}
-.feat .t{font-family:'Black Han Sans',sans-serif;font-size:clamp(28px,4vw,44px);margin:10px 0 14px;line-height:1.15}
+.feat .t{font-weight:800;font-size:clamp(28px,4vw,44px);margin:10px 0 14px;line-height:1.15}
 .stats{display:flex;gap:28px;flex-wrap:wrap}
 .stats div b{display:block;font-size:24px;font-weight:700}
 .stats div span{font-size:12px;opacity:.65}
@@ -54,9 +48,9 @@ html,body,[class*="css"],.stApp{font-family:'Noto Sans KR',sans-serif}
 .stub{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);color:inherit !important;text-decoration:none !important;transition:transform .15s}
 a.stub:hover{transform:translateY(-4px);border-color:var(--gold)}
 .stub img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
-.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;font-family:'Black Han Sans',sans-serif;
+.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;font-weight:800;
  font-size:18px;color:#fff;background:repeating-linear-gradient(45deg,#3b0d14,#3b0d14 10px,#2a0b11 10px,#2a0b11 20px)}
-.stub .no{position:absolute;top:0;left:0;background:var(--red);color:#fff;font-family:'Black Han Sans',sans-serif;
+.stub .no{position:absolute;top:0;left:0;background:var(--red);color:#fff;font-weight:800;
  font-size:20px;padding:4px 12px 6px;border-bottom-right-radius:12px}
 .stub .info{flex:1;padding:12px 12px 10px;border-top:2px dashed var(--line)}
 .stub b{display:block;font-size:13px;line-height:1.4;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
@@ -69,12 +63,6 @@ button[role="tab"]{font-weight:700}
 [data-testid="stMetricValue"]{font-size:clamp(20px,2vw,28px) !important;line-height:1.25 !important}
 .feat>a{flex:none;display:block}
 .tl{color:inherit !important;text-decoration:none !important}
-.back{display:inline-block;margin-bottom:14px;font-weight:700;color:inherit !important;text-decoration:none !important;border:1px solid var(--line);border-radius:99px;padding:6px 14px}
-.back:hover,.pill:hover{border-color:var(--gold)}
-.chip{display:inline-block;margin:0 6px 6px 0;padding:2px 10px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-size:12px}
-.meta{opacity:.8;margin:2px 0 10px;font-size:14px}
-.ov{line-height:1.75;margin:0 0 12px;max-width:640px}
-.pill{display:inline-block;margin:10px 8px 0 0;padding:6px 14px;border-radius:99px;border:1px solid var(--line);color:inherit !important;text-decoration:none !important;font-size:13px;font-weight:700}
 </style>
 """, unsafe_allow_html=True)
 
@@ -109,6 +97,7 @@ def style(fig, h=380):
     fig.update_layout(
         height=h, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=10, r=20, t=20, b=10), coloraxis_showscale=False,
+        font=dict(family="Pretendard Variable, Pretendard, sans-serif"),
     )
     return fig
 
@@ -130,8 +119,17 @@ def _tmdb_call(path, key, **params):
     return r.json()
 
 
-@st.cache_data(ttl=86400, show_spinner=False)
-def _find_movie(title, year, key):
+@st.cache_resource
+def _store():
+    return {}
+
+
+def _year_of(open_dt):
+    y = str(open_dt)[:4]
+    return y if y.isdigit() else ""
+
+
+def _search_movie(title, year, key):
     attempts = [{"primary_release_year": year}] if year else []
     attempts.append({})
     t = title.replace(" ", "").casefold()
@@ -151,33 +149,39 @@ def _find_movie(title, year, key):
     return fallback
 
 
-@st.cache_data(ttl=86400, show_spinner=False)
-def _movie_detail(mid, key):
-    return _tmdb_call(f"/movie/{mid}", key, append_to_response="credits")
+def _lookup(args):
+    title, year, key = args
+    try:
+        return (title, year), _search_movie(title, year, key), None
+    except Exception as e:
+        return (title, year), None, e
 
 
 def _tmdb_fail(e):
     st.session_state["tmdb_err"] = str(e).replace(TMDB_KEY, "***")[:160]
 
 
+def prefetch_posters(items):
+    """아직 모르는 포스터를 한꺼번에(동시에) 찾아 서버 메모리에 보관한다."""
+    if not TMDB_KEY:
+        return
+    store = _store()
+    todo = list({(t, _year_of(o)) for t, o in items} - set(store))
+    if not todo:
+        return
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for k, res, err in pool.map(_lookup, [(t, y, TMDB_KEY) for t, y in todo]):
+            if err:
+                _tmdb_fail(err)
+            else:
+                store[k] = res
+
+
 def tmdb_match(title, open_dt=""):
     if not TMDB_KEY:
         return {}
-    year = str(open_dt)[:4]
-    year = year if year.isdigit() else ""
-    try:
-        return _find_movie(title, year, TMDB_KEY)
-    except Exception as e:
-        _tmdb_fail(e)
-        return {}
-
-
-def tmdb_detail(mid):
-    try:
-        return _movie_detail(mid, TMDB_KEY)
-    except Exception as e:
-        _tmdb_fail(e)
-        return {}
+    prefetch_posters([(title, open_dt)])
+    return _store().get((title, _year_of(open_dt)), {})
 
 
 def poster(title, open_dt=""):
@@ -192,7 +196,7 @@ def img_tag(title, open_dt=""):
 
 
 def movie_href(code, title, open_dt, year):
-    return "?" + esc(urlencode({"movie": code, "y": year, "t": title, "o": open_dt}))
+    return "?" + esc(urlencode({"movie": code, "y": year}))
 
 
 def stub(rank, title, open_dt, line, code=None, year=None):
@@ -338,48 +342,6 @@ def trend_charts(sub):
     st.plotly_chart(style(f, 280))
 
 
-def movie_page(code, year, year_df):
-    q = st.query_params
-    sub = year_df[year_df["movieCd"].astype(str) == code].sort_values("date")
-    title = sub["movieNm"].iloc[-1] if len(sub) else q.get("t", "")
-    open_dt = sub["openDt"].iloc[0] if len(sub) else q.get("o", "")
-    st.markdown(f'<a class="back" href="?y={year}" target="_self">← 목록으로 돌아가기</a>', unsafe_allow_html=True)
-
-    info = tmdb_match(title, open_dt)
-    det = tmdb_detail(info["id"]) if info.get("id") else {}
-    chips = "".join(f'<span class="chip">{esc(g["name"])}</span>' for g in det.get("genres", []))
-    credits = det.get("credits") or {}
-    director = ", ".join(c["name"] for c in credits.get("crew", []) if c.get("job") == "Director")
-    cast = ", ".join(c["name"] for c in credits.get("cast", [])[:6])
-    meta = []
-    if det.get("vote_average"):
-        meta.append(f"★ {det['vote_average']:.1f}")
-    if det.get("runtime"):
-        meta.append(f"{det['runtime']}분")
-    if det.get("release_date"):
-        meta.append(f"{det['release_date']} 개봉")
-    overview = " ".join((det.get("overview") or "").split()) or "줄거리 정보가 아직 없습니다."
-    people = "".join(f"<div><b>{k}</b> {esc(v)}</div>" for k, v in [("감독", director), ("출연", cast)] if v)
-    tag = f'<div class="sub">{esc(det["tagline"])}</div>' if det.get("tagline") else ""
-    links = (f'<a class="pill" href="https://search.naver.com/search.naver?query={quote("영화 " + title)}" '
-             f'target="_blank" rel="noopener">네이버에서 검색</a>')
-    if info.get("id"):
-        links = (f'<a class="pill" href="https://www.themoviedb.org/movie/{info["id"]}" '
-                 f'target="_blank" rel="noopener">TMDB 페이지</a>') + links
-    st.markdown(
-        f'<div class="feat">{img_tag(title, open_dt)}<div class="tx"><div class="t">{esc(title)}</div>{tag}'
-        f'<div>{chips}</div><div class="meta">{esc(" / ".join(meta))}</div>'
-        f'<p class="ov">{esc(overview)}</p>{people}<div>{links}</div></div></div>',
-        unsafe_allow_html=True)
-
-    heading("극장 성적", f"{year}년 일별 박스오피스 10위 안에 든 날의 기록입니다.")
-    if len(sub):
-        movie_numbers(sub, per_row=5)
-        trend_charts(sub)
-    else:
-        st.info(f"{year}년 박스오피스 10위권 기록이 없습니다. 사이드바에서 다른 연도를 선택해 보세요.")
-
-
 # ------------------------------------------------------------------
 # 사이드바
 # ------------------------------------------------------------------
@@ -411,13 +373,6 @@ st.sidebar.divider()
 st.sidebar.caption(f"KOBIS 연결: {'완료' if API_KEY else '키 없음'}")
 st.sidebar.caption(f"TMDB 포스터 연결: {'완료' if TMDB_KEY else '키 없음'}")
 
-# 영화 상세 페이지 (?movie=코드)
-if st.query_params.get("movie"):
-    movie_page(str(st.query_params["movie"]), year, df)
-    if st.session_state.get("tmdb_err"):
-        st.sidebar.warning(f"포스터 불러오기 오류: {st.session_state['tmdb_err']}")
-    st.stop()
-
 filtered = df[df["월"].between(m_from, m_to)].copy()
 if filtered.empty:
     st.info("선택한 기간에 데이터가 없습니다. 기간을 넓혀 주세요.")
@@ -426,20 +381,21 @@ if filtered.empty:
 # ------------------------------------------------------------------
 # 헤더
 # ------------------------------------------------------------------
-st.markdown("""
-<div class="marquee">
-  <h1>오늘, 사람들은<br>어떤 영화를 봤을까</h1>
-  <p>어제의 박스오피스부터 한 해의 흥행 흐름까지. 관객이 몰린 날, 몰린 영화, 그리고 그 뒤의 상영 기회를 한 화면에서 살펴봅니다.</p>
-</div>
-""", unsafe_allow_html=True)
+st.markdown('<div class="topbar"><b>오늘 극장가</b><span>한국 박스오피스를 한눈에</span></div>',
+            unsafe_allow_html=True)
 
-tab_today, tab_flow, tab_hit, tab_find = st.tabs(
-    ["🎞️ 어제의 박스오피스", "📅 한 해의 흐름", "🏆 흥행작 해부", "🔍 영화 하나 파고들기"])
+SECTIONS = ["🎞️ 어제의 박스오피스", "📅 한 해의 흐름", "🏆 흥행작 해부", "🔍 영화 하나 파고들기"]
+start = SECTIONS[3] if st.query_params.get("movie") else SECTIONS[0]
+if hasattr(st, "segmented_control"):
+    nav = st.segmented_control("메뉴", SECTIONS, default=start, label_visibility="collapsed", key="nav") or SECTIONS[0]
+else:
+    nav = st.radio("메뉴", SECTIONS, index=SECTIONS.index(start), horizontal=True,
+                   label_visibility="collapsed", key="nav")
 
 # ------------------------------------------------------------------
 # 탭 1: 최신 박스오피스
 # ------------------------------------------------------------------
-with tab_today:
+if nav == SECTIONS[0]:
     if not API_KEY:
         st.warning("Streamlit Secrets에 KOBIS_API_KEY를 등록하면 최신 순위가 표시됩니다.")
     else:
@@ -450,6 +406,7 @@ with tab_today:
             st.warning(f"최신 박스오피스를 불러오지 못했습니다: {e}")
         else:
             live = live.sort_values("rank").reset_index(drop=True)
+            prefetch_posters(list(zip(live["movieNm"], live["openDt"])))
             top = live.iloc[0]
             try:
                 days = (pd.to_datetime(latest) - pd.to_datetime(top["openDt"])).days + 1
@@ -498,7 +455,7 @@ with tab_today:
 # ------------------------------------------------------------------
 # 탭 2: 시장 흐름
 # ------------------------------------------------------------------
-with tab_flow:
+if nav == SECTIONS[1]:
     total_a = int(filtered["audiCnt"].sum())
     total_s = int(filtered["salesAmt"].sum())
     k1, k2, k3, k4 = st.columns(4)
@@ -557,8 +514,9 @@ ranked = movie_stats.sort_values("관객수", ascending=False).reset_index(drop=
 # ------------------------------------------------------------------
 # 탭 3: 흥행작
 # ------------------------------------------------------------------
-with tab_hit:
+if nav == SECTIONS[2]:
     top10 = ranked.head(10)
+    prefetch_posters(list(zip(top10["movieNm"], top10["개봉일"])))
     share3 = top10["관객수"].head(3).sum() / ranked["관객수"].sum()
     heading("기간 내 흥행 TOP 10", f"상위 3편이 분석 대상 전체 관객의 {share3:.0%}를 가져갔습니다.")
     grid([stub(i + 1, r["movieNm"], r["개봉일"], f'관객 {int(r["관객수"]):,}명<br>개봉 {r["개봉일"]}',
@@ -585,15 +543,22 @@ with tab_hit:
 # ------------------------------------------------------------------
 # 탭 4: 영화 탐색기
 # ------------------------------------------------------------------
-with tab_find:
-    names = dict(zip(ranked["movieCd"], ranked["movieNm"]))
-    code = st.selectbox("영화 선택", list(names), format_func=lambda c: names[c])
-    row = ranked[ranked["movieCd"] == code].iloc[0]
-    sub = filtered[filtered["movieCd"] == code].sort_values("date")
+if nav == SECTIONS[3]:
+    ex = (df.groupby(["movieCd", "movieNm"], as_index=False)
+            .agg(관객수=("audiCnt", "sum"), 개봉일=("openDt", "first"))
+            .sort_values("관객수", ascending=False))
+    ex["movieCd"] = ex["movieCd"].astype(str)
+    names = dict(zip(ex["movieCd"], ex["movieNm"]))
+    codes = list(names)
+    want = str(st.query_params.get("movie", ""))
+    code = st.selectbox("영화 선택", codes, index=codes.index(want) if want in codes else 0,
+                        format_func=lambda c: names[c])
+    row = ex[ex["movieCd"] == code].iloc[0]
+    sub = df[df["movieCd"].astype(str) == code].sort_values("date")
 
     l, r = st.columns([1, 3])
     with l:
-        st.markdown(stub(None, row["movieNm"], row["개봉일"], "누르면 상세 정보", code, year),
+        st.markdown(stub(None, row["movieNm"], row["개봉일"], f'개봉 {row["개봉일"]}'),
                     unsafe_allow_html=True)
     with r:
         movie_numbers(sub, per_row=3)
