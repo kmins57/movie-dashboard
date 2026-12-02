@@ -15,9 +15,9 @@ import streamlit.components.v1 as components
 
 st.set_page_config(page_title="오늘 극장가", page_icon="🎟️", layout="wide", initial_sidebar_state="collapsed")
 
-RED = "#D4202F"
-YEAR_COLOR = {2024: "#F29BA3", 2025: "#E0525E", 2026: "#A5131F"}
-SCALE = ["#F9CDD1", RED, "#7E0F19"]
+RED = "#FF0558"  # 왓챠피디아 브랜드 핑크
+YEAR_COLOR = {2024: "#FFB3CA", 2025: "#FF6A98", 2026: "#FF0558"}
+SCALE = ["#FFD6E3", RED, "#B80040"]
 WEEK = ["월", "화", "수", "목", "금", "토", "일"]
 MONTHS = [f"{m}월" for m in range(1, 13)]
 YEARS = [2024, 2025, 2026]
@@ -27,33 +27,37 @@ PRETENDARD = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web
 st.markdown("""
 <style>
 @import url('""" + PRETENDARD + """');
-:root{--line:rgba(127,127,127,.30);--sf:rgba(127,127,127,.09);--red:#D4202F}
+:root{--pink:#FF0558;--hd-bg:#fff;--hd-fg:#292A32;--hd-sub:#7E7E87;--hd-line:#EDEDEF;--line:rgba(127,127,127,.28);--sf:rgba(127,127,127,.08)}
+@media (prefers-color-scheme:dark){:root{--hd-bg:#141416;--hd-fg:#F2F2F3;--hd-line:#2D2D30}}
 html,body,[class*="css"],.stApp{font-family:'Pretendard Variable',Pretendard,-apple-system,'Noto Sans KR',sans-serif}
 #MainMenu,footer,[data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{display:none !important}
-.block-container{padding-top:.8rem !important;max-width:1200px}
+[data-testid="stMain"]{overflow-x:hidden}
+.block-container{padding-top:0 !important;max-width:1200px}
 
-.st-key-topnav{position:sticky;top:.5rem;z-index:1000;background:var(--red);border-radius:14px;padding:6px 18px;margin-bottom:10px;box-shadow:0 6px 20px rgba(0,0,0,.20)}
-.st-key-topnav *{color:#fff}
-.brand{font-size:19px;font-weight:800;letter-spacing:-.02em}
-.st-key-topnav div[role="radiogroup"]{gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.st-key-topnav label[data-baseweb="radio"]{margin:0;padding:6px 15px;border-radius:99px;cursor:pointer}
+.st-key-topnav{position:sticky;top:0;z-index:1000;background:var(--hd-bg);border-bottom:1px solid var(--hd-line);margin:0 calc(50% - 50vw) 6px;padding:0 calc(50vw - 50%)}
+.brand{display:flex;align-items:center;gap:9px;font-size:21px;font-weight:800;letter-spacing:-.03em;color:var(--pink)}
+.mk{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;background:var(--pink);color:#fff;font-size:17px;letter-spacing:0}
+.st-key-topnav div[role="radiogroup"]{gap:2px;flex-wrap:wrap}
+.st-key-topnav label[data-baseweb="radio"]{margin:0;padding:21px 14px 18px;cursor:pointer;border-bottom:3px solid transparent}
 .st-key-topnav label[data-baseweb="radio"]>div:first-child{display:none}
-.st-key-topnav label[data-baseweb="radio"] p{font-size:14px;font-weight:600}
-.st-key-topnav label[data-baseweb="radio"]:has(input:checked){background:#fff}
-.st-key-topnav label[data-baseweb="radio"]:has(input:checked) *{color:var(--red) !important;font-weight:800}
+.st-key-topnav label[data-baseweb="radio"] p{font-size:15px;font-weight:600;color:var(--hd-sub)}
+.st-key-topnav label[data-baseweb="radio"]:hover p{color:var(--hd-fg)}
+.st-key-topnav label[data-baseweb="radio"]:has(input:checked){border-bottom-color:var(--pink)}
+.st-key-topnav label[data-baseweb="radio"]:has(input:checked) p{color:var(--hd-fg);font-weight:800}
 
-.h{font-size:24px;font-weight:800;letter-spacing:-.02em;margin:26px 0 2px}
-.sub{opacity:.65;font-size:13.5px;margin-bottom:14px;line-height:1.55}
-.yr{font-size:20px;font-weight:800;color:var(--red);margin:6px 0 4px}
-div[data-testid="stMetric"]{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.h{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:30px 0 2px}
+.sub{opacity:.6;font-size:13px;margin-bottom:14px;line-height:1.55}
+.yr{font-size:20px;font-weight:800;color:var(--pink);margin:6px 0 4px}
+div[data-testid="stMetric"]{background:transparent;border:1px solid var(--line);border-radius:8px;padding:14px 18px}
 [data-testid="stMetricValue"],[data-testid="stMetricValue"] *,[data-testid="stMetricLabel"] *{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;overflow-wrap:anywhere}
-[data-testid="stMetricValue"]{font-size:clamp(20px,2vw,28px) !important;font-weight:800 !important;line-height:1.25 !important}
+[data-testid="stMetricValue"]{font-size:clamp(20px,2vw,26px) !important;font-weight:700 !important;line-height:1.25 !important}
 
-.pv{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.pv{border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .pv img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
-.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;font-weight:800;font-size:18px;color:#fff;background:#7E0F19;box-sizing:border-box}
-.pill{display:inline-block;margin:6px 0 14px;padding:8px 18px;border-radius:99px;background:var(--red);color:#fff !important;font-weight:700;font-size:14px;text-decoration:none !important}
-.pill:hover{background:#A5131F}
+.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;font-weight:700;font-size:16px;background:rgba(127,127,127,.18);box-sizing:border-box}
+.pill{display:inline-block;margin:6px 0 14px;padding:9px 20px;border-radius:6px;background:var(--pink);color:#fff !important;font-weight:700;font-size:14px;text-decoration:none !important}
+.pill:hover{filter:brightness(.92)}
+.ft{margin-top:60px;padding:26px 0 30px;border-top:1px solid var(--line);font-size:12px;line-height:1.8;opacity:.6}
 </style>
 """, unsafe_allow_html=True)
 
@@ -142,7 +146,8 @@ def _search_movie(title, year, key):
                                   x.get("title", "").replace(" ", "").casefold() != t,
                                   -x.get("popularity", 0)))
         pp = found[0].get("poster_path")
-        d = {"id": found[0]["id"], "poster": "https://image.tmdb.org/t/p/w500" + pp if pp else ""}
+        d = {"id": found[0]["id"], "poster": "https://image.tmdb.org/t/p/w500" + pp if pp else "",
+             "rating": found[0].get("vote_average") or 0}
         if d["poster"]:
             return d
         fallback = fallback or d
@@ -183,32 +188,43 @@ def poster(title, open_dt=""):
     return tmdb_match(title, open_dt).get("poster", "")
 
 
+def rating_of(title, open_dt=""):
+    v = tmdb_match(title, open_dt).get("rating") or 0
+    return f"TMDB ★ {v / 2:.1f}" if v else ""
+
+
 # ------------------------------------------------------------------
 # 가로 스크롤 카드 + 스크롤 위치에 따라 바뀌는 상세 수치
 # ------------------------------------------------------------------
 CAROUSEL = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 @import url('__FONT__');
-:root{--red:#D4202F;--fg:#31333f;--line:rgba(127,127,127,.35);--sf:rgba(127,127,127,.10)}
+:root{--pink:#FF0558;--fg:#292A32;--bg:#fff;--sub:#7E7E87;--line:rgba(127,127,127,.28);--sf:rgba(127,127,127,.08)}
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent;color:var(--fg);font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif}
 .wrap{position:relative}
-.track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 12px}
-.track::after{content:"";flex:none;width:calc(100% - 164px)}
-.cd{flex:none;width:150px;position:relative;scroll-snap-align:start;display:flex;flex-direction:column;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--sf);color:inherit;text-decoration:none;opacity:.55;transition:opacity .15s,border-color .15s}
-.cd.on{opacity:1;border-color:var(--red)}
-.cd img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
-.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-weight:800;color:#fff;background:#7E0F19}
-.no{position:absolute;top:0;left:0;z-index:1;background:var(--red);color:#fff;font-weight:800;font-size:18px;padding:3px 11px 5px;border-bottom-right-radius:10px}
-.cd b{display:block;padding:9px 10px;font-size:13px;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
-.ar{position:absolute;top:96px;z-index:2;width:38px;height:38px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:20px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)}
-.ar.l{left:-8px}.ar.r{right:-8px}
-.pn{display:none;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:14px 18px;background:var(--sf)}
+.track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 14px;scrollbar-width:none}
+.track::-webkit-scrollbar{display:none}
+.track::after{content:"";flex:none;width:calc(100% - 176px)}
+.cd{flex:none;width:160px;scroll-snap-align:start;color:inherit;text-decoration:none}
+.pw{position:relative;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.pw img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
+.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-weight:700;background:rgba(127,127,127,.18)}
+.pw:after{content:"";position:absolute;left:0;right:0;bottom:0;height:45%;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+.no{position:absolute;left:10px;bottom:4px;z-index:1;color:#fff;font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1.1;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.cd.on .pw{box-shadow:0 0 0 3px var(--pink)}
+.cd h4{margin:10px 0 3px;font-size:15px;font-weight:700;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
+.cd.on h4{color:var(--pink)}
+.cd p{margin:0;font-size:13px;line-height:1.5;color:var(--sub)}
+.ar{position:absolute;top:104px;z-index:3;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:18px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.ar.l{left:-10px}.ar.r{right:-10px}
+.pn{display:none;border:1px solid var(--line);border-radius:10px;padding:18px 22px}
 .pn.on{display:block}
-.pn h3{margin:0 0 10px;font-size:18px;font-weight:800}
-.sts{display:flex;flex-wrap:wrap;gap:10px 34px}
-.sts b{display:block;font-size:22px;font-weight:800}
-.sts span{font-size:12px;opacity:.7}
-.go{display:inline-block;margin-top:12px;padding:6px 14px;border-radius:99px;background:var(--red);color:#fff;font-size:13px;font-weight:700;text-decoration:none}
+.pn h3{margin:0 0 12px;font-size:18px;font-weight:700}
+.pn h3 i{font-style:normal;color:var(--pink);margin-right:6px}
+.sts{display:flex;flex-wrap:wrap;gap:12px 36px}
+.sts b{display:block;font-size:20px;font-weight:700}
+.sts span{font-size:12px;color:var(--sub)}
+.go{display:inline-block;margin-top:14px;padding:8px 18px;border-radius:6px;background:var(--pink);color:#fff;font-size:13px;font-weight:700;text-decoration:none}
 </style></head><body>
 <div class="wrap"><button class="ar l" id="pv">‹</button><button class="ar r" id="nx">›</button><div class="track" id="tr">__CARDS__</div></div>
 <div>__PANELS__</div>
@@ -217,26 +233,27 @@ const tr=document.getElementById('tr'),cds=[...document.querySelectorAll('.cd')]
 function setOn(i){cds.forEach((c,k)=>c.classList.toggle('on',k===i));pns.forEach((p,k)=>p.classList.toggle('on',k===i));}
 function cur(){const l=tr.getBoundingClientRect().left;let b=0,m=1e9;cds.forEach((c,k)=>{const d=Math.abs(c.getBoundingClientRect().left-l);if(d<m){m=d;b=k}});return b}
 tr.addEventListener('scroll',()=>setOn(cur()),{passive:true});
-document.getElementById('pv').onclick=()=>tr.scrollBy({left:-164});
-document.getElementById('nx').onclick=()=>tr.scrollBy({left:164});
+document.getElementById('pv').onclick=()=>tr.scrollBy({left:-176});
+document.getElementById('nx').onclick=()=>tr.scrollBy({left:176});
 function go(code){try{const L=window.parent.location;L.href=L.pathname+'?movie='+encodeURIComponent(code);}catch(e){window.open('?movie='+encodeURIComponent(code),'_top');}}
 document.querySelectorAll('[data-c]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();go(a.dataset.c);}));
-function sync(){try{const d=window.parent.document;document.documentElement.style.setProperty('--fg',getComputedStyle(d.querySelector('.stApp')||d.body).color);}catch(e){}}
+function sync(){try{const d=window.parent.document,cs=getComputedStyle(d.querySelector('.stApp')||d.body),r=document.documentElement.style;r.setProperty('--fg',cs.color);r.setProperty('--bg',cs.backgroundColor);}catch(e){}}
 sync();setInterval(sync,700);
 </script></body></html>"""
 
 
-def carousel(items, height=500):
+def carousel(items, height=570):
     cards, panels = [], []
     for i, it in enumerate(items):
         on = " on" if i == 0 else ""
         code = esc(it["code"])
         img = (f'<img src="{esc(it["poster"])}" alt="" loading="lazy">' if it["poster"]
                else f'<div class="ph">{esc(it["title"])}</div>')
-        cards.append(f'<a class="cd{on}" data-c="{code}" href="?movie={code}"><span class="no">{it["rank"]}</span>'
-                     f'{img}<b>{esc(it["title"])}</b></a>')
+        metas = "".join(f"<p>{esc(m)}</p>" for m in it.get("meta", []) if m)
+        cards.append(f'<a class="cd{on}" data-c="{code}" href="?movie={code}"><div class="pw">{img}'
+                     f'<span class="no">{it["rank"]}</span></div><h4>{esc(it["title"])}</h4>{metas}</a>')
         stats = "".join(f'<div><b>{esc(v)}</b><span>{esc(k)}</span></div>' for k, v in it["stats"])
-        panels.append(f'<div class="pn{on}"><h3>{it["rank"]}위 {esc(it["title"])}</h3><div class="sts">{stats}</div>'
+        panels.append(f'<div class="pn{on}"><h3><i>{it["rank"]}위</i>{esc(it["title"])}</h3><div class="sts">{stats}</div>'
                       f'<a class="go" data-c="{code}" href="?movie={code}">영화 하나 파고들기에서 보기</a></div>')
     page = (CAROUSEL.replace("__FONT__", PRETENDARD)
             .replace("__CARDS__", "".join(cards)).replace("__PANELS__", "".join(panels)))
@@ -244,6 +261,7 @@ def carousel(items, height=500):
         components.html(page, height=height)
     except Exception:
         st.html(page)
+    st.caption("TMDB ★는 TMDB 평점(10점 만점)을 5점 만점으로 환산한 값입니다.")
 
 
 # ------------------------------------------------------------------
@@ -394,6 +412,7 @@ def tab_today():
         items.append(dict(
             rank=int(r["rank"]), title=r["movieNm"], poster=poster(r["movieNm"], r["openDt"]),
             code=str(r["movieCd"]),
+            meta=[f"{str(r['openDt'])[:4]} · 하루 {int(r['audiCnt']):,}명", rating_of(r["movieNm"], r["openDt"])],
             stats=[("하루 관객", f"{int(r['audiCnt']):,}명"), ("누적 관객", f"{int(r['audiAcc']):,}명"),
                    ("스크린", f"{int(r['scrnCnt']):,}개"), ("개봉일차", f"개봉 {days}"),
                    ("개봉일", str(r["openDt"])), ("전일 대비", mv)]))
@@ -521,6 +540,7 @@ def tab_hits():
     for i, (_, r) in enumerate(top10.iterrows()):
         items.append(dict(
             rank=i + 1, title=r["movieNm"], poster=poster(r["movieNm"], r["개봉일"]), code=str(r["movieCd"]),
+            meta=[f"{str(r['개봉일'])[:4]} · 누적 {int(r['관객수']):,}명", rating_of(r["movieNm"], r["개봉일"])],
             stats=[("누적 관객", f"{int(r['관객수']):,}명"), ("매출액", f"{r['매출액'] / 1e8:,.1f}억 원"),
                    ("상영 횟수", f"{int(r['상영횟수']):,}회"), ("평균 스크린", f"{r['평균스크린수']:,.0f}개"),
                    ("10위권 일수", f"{int(r['TOP10일수'])}일"), ("개봉일", str(r["개봉일"]))]))
@@ -536,7 +556,7 @@ def tab_hits():
         r2 = 1 - ((y - (slope * x + icpt)) ** 2).sum() / ss if ss else 0.0
         sc["이름"] = [n if i < 8 else "" for i, n in enumerate(sc["movieNm"])]
         f = px.scatter(sc, x="상영횟수", y="관객수", size="평균스크린수", text="이름", hover_name="movieNm",
-                       color_discrete_sequence=["#E98A93"], opacity=0.75,
+                       color_discrete_sequence=["#FF8FB1"], opacity=0.75,
                        hover_data={"이름": False, "상영횟수": ":,", "관객수": ":,", "평균스크린수": ":,.0f"},
                        labels={"상영횟수": "누적 상영 횟수(회)", "관객수": "누적 관객 수(명)"})
         xs = np.array([x.min(), x.max()])
@@ -608,14 +628,14 @@ def tab_find():
     with l:
         st.markdown(f'<div class="pv">{img}</div>', unsafe_allow_html=True)
     with r:
-        st.markdown(f'<div class="h" style="margin-top:0">{esc(row["movieNm"])}</div>'
+        st.markdown(f'<div class="h" style="margin-top:0;font-size:30px">{esc(row["movieNm"])}</div>'
                     f'<a class="pill" href="{esc(tmdb_url)}" target="_blank" rel="noopener">{label}</a>',
                     unsafe_allow_html=True)
         movie_numbers(sub)
 
     heading("하루 관객", "10위 안에 든 날의 관객 수입니다.")
     f = px.area(sub, x="date", y="audiCnt", labels={"date": "", "audiCnt": "하루 관객(명)"})
-    f.update_traces(line_color=RED, fillcolor="rgba(212,32,47,.22)")
+    f.update_traces(line_color=RED, fillcolor="rgba(255,5,88,.16)")
     style(f, 280)
     f.update_xaxes(tickformat="%-m월 %-d일", hoverformat="%Y년 %-m월 %-d일")
     st.plotly_chart(f)
@@ -635,13 +655,16 @@ def tab_find():
 # ------------------------------------------------------------------
 start = SECTIONS[3] if st.query_params.get("movie") else SECTIONS[0]
 with st.container(key="topnav"):
-    a, b = st.columns([1, 3.4], vertical_alignment="center")
-    a.markdown('<div class="brand">🎟️ 오늘 극장가</div>', unsafe_allow_html=True)
+    a, b = st.columns([1.15, 4], vertical_alignment="center")
+    a.markdown('<div class="brand"><span class="mk">극</span>오늘 극장가</div>', unsafe_allow_html=True)
     nav = b.radio("메뉴", SECTIONS, index=SECTIONS.index(start), horizontal=True,
                   label_visibility="collapsed", key="nav")
 
 {SECTIONS[0]: tab_today, SECTIONS[1]: tab_compare, SECTIONS[2]: tab_hits, SECTIONS[3]: tab_find}[nav]()
 
-st.caption("출처: 영화진흥위원회 KOBIS 일별 박스오피스, 포스터 TMDB. 연도별 분석은 일별 10위권 영화에 한정됩니다.")
+st.markdown(
+    '<div class="ft"><b>데이터 출처</b><br>박스오피스 영화진흥위원회 KOBIS 일별 박스오피스, 포스터와 평점 TMDB<br>'
+    '연도별 분석은 일별 10위권 영화에 한정됩니다.<br>'
+    'This product uses the TMDB API but is not endorsed or certified by TMDB.</div>', unsafe_allow_html=True)
 if st.session_state.get("tmdb_err"):
     st.caption(f"포스터 불러오기 오류: {st.session_state['tmdb_err']}")
