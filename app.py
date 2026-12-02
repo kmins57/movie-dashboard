@@ -25,7 +25,7 @@ st.markdown("""
 :root{--surface:rgba(127,127,127,.10);--line:rgba(127,127,127,.30);--gold:#F2B84B;--red:#D6333C}
 html,body,[class*="css"],.stApp{font-family:'Noto Sans KR',sans-serif}
 #MainMenu,footer{visibility:hidden}
-.block-container{padding-top:2rem;max-width:1200px}
+.block-container{padding-top:5rem !important;max-width:1200px}
 
 .marquee{position:relative;border-radius:18px;padding:40px 44px 36px;color:#fff;overflow:hidden;
  background:radial-gradient(900px 300px at 85% -10%,rgba(242,184,75,.35),transparent 60%),linear-gradient(135deg,#3b0d14,#14101f 70%);
