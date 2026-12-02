@@ -171,7 +171,9 @@ def heading(title, desc):
 @st.cache_data
 def load_historical_data():
     data = pd.read_csv("movie_data_2025.csv")
-    data["date"] = pd.to_datetime(data["date"].astype(str), format="%Y%m%d", errors="coerce")
+    raw = data["date"].astype(str).str.replace(r"\D", "", regex=True).str[:8]
+    data["date"] = pd.to_datetime(raw, format="%Y%m%d", errors="coerce")
+    data = data.dropna(subset=["date"]).copy()
     for col in ["rank", "salesAmt", "salesShare", "audiCnt", "audiAcc", "scrnCnt", "showCnt"]:
         data[col] = pd.to_numeric(data[col], errors="coerce")
     data["월"] = data["date"].dt.month
@@ -228,7 +230,12 @@ st.sidebar.caption(f"TMDB 포스터 연결: {'완료' if TMDB_KEY else '키 없�
 
 filtered = df[df["월"].between(m_from, m_to)].copy()
 if filtered.empty:
-    st.info("선택한 기간에 데이터가 없습니다. 기간을 넓혀 주세요.")
+    st.info("선택한 기간에 데이터가 없습니다.")
+    st.caption(f"불러온 행 수: {len(df):,}개")
+    if len(df):
+        st.caption(f"데이터의 날짜 범위: {df['date'].min():%Y-%m-%d} ~ {df['date'].max():%Y-%m-%d}")
+    else:
+        st.caption("날짜를 해석할 수 있는 행이 없습니다. CSV의 date 컬럼 형식을 확인해 주세요.")
     st.stop()
 
 # ------------------------------------------------------------------
