@@ -24,26 +24,44 @@ YEARS = [2024, 2025, 2026]
 SECTIONS = ["어제의 박스오피스", "연도별 비교", "흥행작 해부", "영화 파고들기"]
 PRETENDARD = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
 
+START = SECTIONS[3] if st.query_params.get("movie") else SECTIONS[0]
+st.session_state.setdefault("nav", START)
+NAV_I = SECTIONS.index(st.session_state["nav"]) if st.session_state["nav"] in SECTIONS else 0
+
+
+def go_tab(name):
+    st.session_state["nav"] = name
+
+
+def open_movie(code):
+    st.session_state["nav"] = SECTIONS[3]
+    st.session_state["movie_sel"] = str(code)
+
+
 st.markdown("""
 <style>
 @import url('""" + PRETENDARD + """');
 :root{--pink:#FF2B3A;--hd-bg:#fff;--hd-fg:#292A32;--hd-sub:#7E7E87;--hd-line:#EDEDEF;--line:rgba(127,127,127,.28);--sf:rgba(127,127,127,.08)}
 @media (prefers-color-scheme:dark){:root{--hd-bg:#141416;--hd-fg:#F2F2F3;--hd-line:#2D2D30}}
-html,body,[class*="css"],.stApp{font-family:'Pretendard Variable',Pretendard,-apple-system,'Noto Sans KR',sans-serif}
+html,body,[class*="css"],.stApp,body *:not([data-testid="stIconMaterial"]){font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif !important}
 #MainMenu,footer,[data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{display:none !important}
 [data-testid="stMain"]{overflow-x:hidden}
 .block-container{padding-top:0 !important;max-width:1200px}
 
 .st-key-topnav{position:sticky;top:0;z-index:1000;background:var(--hd-bg);border-bottom:1px solid var(--hd-line);margin:0 calc(50% - 50vw) 6px;padding:0 calc(50vw - 50%)}
 .brand{display:flex;align-items:center;gap:9px;font-size:21px;font-weight:800;letter-spacing:-.03em;color:var(--pink)}
-.st-key-topnav div[role="radiogroup"]{gap:2px;flex-wrap:wrap}
-.st-key-topnav label[data-baseweb="radio"]{margin:0;padding:21px 14px 18px;cursor:pointer;border-bottom:3px solid transparent}
-.st-key-topnav label[data-baseweb="radio"]>*:not(input):not(:has(p)):not(:has([data-testid="stMarkdownContainer"])){display:none !important}
-.st-key-topnav label[data-baseweb="radio"] svg{display:none !important}
-.st-key-topnav label[data-baseweb="radio"] p{font-size:15px;font-weight:600;color:var(--hd-sub)}
-.st-key-topnav label[data-baseweb="radio"]:hover p{color:var(--hd-fg)}
-.st-key-topnav label[data-baseweb="radio"]:has(input:checked){border-bottom-color:var(--pink)}
-.st-key-topnav label[data-baseweb="radio"]:has(input:checked) p{color:var(--hd-fg);font-weight:800}
+.st-key-topnav{gap:0 !important}
+.st-key-topnav [data-testid="stHorizontalBlock"]{align-items:center;gap:0}
+.st-key-topnav [data-testid="stMarkdownContainer"] p{margin:0}
+.brand{height:60px}
+.st-key-topnav button{height:60px;padding:0 18px;background:transparent !important;border:0 !important;border-bottom:3px solid transparent !important;border-radius:0 !important;box-shadow:none !important}
+.st-key-topnav button p{font-size:15px;font-weight:600;color:var(--hd-sub);white-space:nowrap}
+.st-key-topnav button:hover p{color:var(--hd-fg)}
+[class*="st-key-go_"]{display:none !important}
+.tw{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.tw table{border-collapse:collapse;width:100%;font-size:13px}
+.tw th,.tw td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.tw th{position:sticky;top:0;background:var(--hd-bg);font-weight:700}
 
 .h{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:30px 0 2px}
 .sub{opacity:.6;font-size:13px;margin-bottom:14px;line-height:1.55}
@@ -59,7 +77,7 @@ div[data-testid="stMetric"]{background:transparent;border:1px solid var(--line);
 .pill:hover{opacity:.88}
 .ft{margin-top:60px;padding:26px 0 30px;border-top:1px solid var(--line);font-size:12px;line-height:1.8;opacity:.6}
 </style>
-""", unsafe_allow_html=True)
+""" + f"<style>.st-key-nav_{NAV_I} button{{border-bottom-color:#FF2B3A !important}}.st-key-nav_{NAV_I} button p{{color:var(--hd-fg) !important;font-weight:800 !important}}</style>", unsafe_allow_html=True)
 
 
 # ------------------------------------------------------------------
@@ -85,11 +103,13 @@ def heading(title, desc=""):
     st.markdown(f'<div class="h">{title}</div><div class="sub">{desc}</div>', unsafe_allow_html=True)
 
 
-def show_df(d):
-    try:
-        st.dataframe(d, hide_index=True, width="stretch")
-    except TypeError:
-        st.dataframe(d, hide_index=True, use_container_width=True)
+def html_table(d):
+    d = d.copy()
+    for c in d.columns:
+        if pd.api.types.is_float_dtype(d[c]):
+            big = d[c].abs().max() > 1000
+            d[c] = d[c].map(lambda v: "" if pd.isna(v) else (f"{v:,.0f}" if big else f"{v:,.1f}"))
+    return '<div class="tw">' + d.to_html(index=False, border=0).replace("\n", "") + "</div>"
 
 
 def style(fig, h=380, x=None, y=","):
@@ -197,10 +217,8 @@ CAROUSEL = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent;color:var(--fg);font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif}
 .wrap{position:relative}
-.track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 14px;scrollbar-width:none}
-.track::-webkit-scrollbar{display:none}
-.track::after{content:"";flex:none;width:calc(100% - 176px)}
-.cd{flex:none;width:160px;scroll-snap-align:start;color:inherit;text-decoration:none}
+.track{display:flex;gap:16px;overflow-x:hidden;scroll-behavior:smooth;padding:4px 2px 14px}
+.cd{flex:none;width:160px;cursor:pointer;color:inherit;text-decoration:none}
 .pw{position:relative;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
 .pw img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
 .ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-weight:700;background:rgba(127,127,127,.18)}
@@ -225,21 +243,19 @@ html,body{margin:0;background:transparent;color:var(--fg);font-family:'Pretendar
 <div class="wrap"><button class="ar l" id="pv"><svg viewBox="0 0 24 24"><path d="M15 4L7 12L15 20" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="ar r" id="nx"><svg viewBox="0 0 24 24"><path d="M9 4L17 12L9 20" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="track" id="tr">__CARDS__</div></div>
 <div>__PANELS__</div>
 <script>
-const tr=document.getElementById('tr'),cds=[...document.querySelectorAll('.cd')],pns=[...document.querySelectorAll('.pn')];
+const tr=document.getElementById('tr'),cds=[...document.querySelectorAll('.cd')],pns=[...document.querySelectorAll('.pn')],pv=document.getElementById('pv'),nx=document.getElementById('nx');
+let armed=-1;
 function setOn(i){cds.forEach((c,k)=>c.classList.toggle('on',k===i));pns.forEach((p,k)=>p.classList.toggle('on',k===i));}
 function cur(){const l=tr.getBoundingClientRect().left;let b=0,m=1e9;cds.forEach((c,k)=>{const d=Math.abs(c.getBoundingClientRect().left-l);if(d<m){m=d;b=k}});return b}
-tr.addEventListener('scroll',()=>setOn(cur()),{passive:true});
-document.getElementById('pv').onclick=()=>tr.scrollBy({left:-176});
-document.getElementById('nx').onclick=()=>tr.scrollBy({left:176});
-function go(code){try{const L=window.parent.location;L.href=L.pathname+'?movie='+encodeURIComponent(code);}catch(e){window.open('?movie='+encodeURIComponent(code),'_top');}}
+function edges(){pv.style.visibility=tr.scrollLeft>2?'visible':'hidden';nx.style.visibility=tr.scrollLeft<tr.scrollWidth-tr.clientWidth-2?'visible':'hidden';}
+tr.addEventListener('scroll',()=>{armed=-1;setOn(cur());edges();});
+function step(d){const n=Math.max(1,Math.floor(tr.clientWidth/176));tr.scrollBy({left:d*n*176});}
+pv.onclick=()=>step(-1);nx.onclick=()=>step(1);
+function go(code){try{const b=window.parent.document.querySelector('.st-key-go_'+code+' button');if(b)b.click();}catch(e){}}
 document.querySelectorAll('.go').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();go(a.dataset.c);}));
-let armed=-1;
-cds.forEach((c,i)=>c.addEventListener('click',e=>{e.preventDefault();
-  if(armed===i&&cur()===i){go(c.dataset.c);return;}
-  armed=i;setOn(i);
-  tr.scrollTo({left:c.getBoundingClientRect().left-tr.getBoundingClientRect().left+tr.scrollLeft,behavior:'smooth'});}));
+cds.forEach((c,i)=>c.addEventListener('click',e=>{e.preventDefault();if(armed===i){go(c.dataset.c);return;}armed=i;setOn(i);}));
 function sync(){try{const d=window.parent.document,cs=getComputedStyle(d.querySelector('.stApp')||d.body),r=document.documentElement.style;r.setProperty('--fg',cs.color);r.setProperty('--bg',cs.backgroundColor);}catch(e){}}
-sync();setInterval(sync,700);
+sync();setInterval(sync,700);edges();
 </script></body></html>"""
 
 
@@ -262,6 +278,8 @@ def carousel(items, height=570):
         components.html(page, height=height)
     except Exception:
         st.html(page)
+    for it in items:  # 포스터 클릭을 받아 주는 숨은 버튼(화면에는 보이지 않음)
+        st.button("이동", key=f"go_{it['code']}", on_click=open_movie, args=(it["code"],))
 
 
 # ------------------------------------------------------------------
@@ -375,7 +393,7 @@ def get_latest_boxoffice(api_key):
 # 화면 1: 어제의 박스오피스
 # ------------------------------------------------------------------
 def tab_today():
-    heading("어제의 박스오피스", "포스터를 한 번 누르면 그 영화로 넘어가 아래 수치가 바뀌고, 한 번 더 누르면 영화 파고들기로 이동합니다.")
+    heading("어제의 박스오피스", "포스터를 한 번 누르면 아래 수치가 그 영화의 것으로 바뀌고, 한 번 더 누르면 영화 파고들기로 이동합니다. 좌우 이동은 화살표 버튼으로 합니다.")
     if not API_KEY:
         st.warning("Streamlit Secrets에 KOBIS_API_KEY를 등록하면 최신 순위가 표시됩니다.")
         return
@@ -585,11 +603,12 @@ def tab_hits():
                    "다만 상영 기회가 관객을 만든 것인지, 관객이 많은 영화에 상영관이 더 배정된 것인지는 이 분석만으로 구분할 수 없습니다.")
         with st.expander("결정계수(R²)가 뭔가요?"):
             st.markdown(
-                "**점들이 점선(회귀선) 가까이에 얼마나 모여 있는지**를 0부터 1 사이 숫자로 나타낸 값입니다.\n\n"
-                "- 1에 가까울수록: 상영 횟수만 알아도 관객 수를 꽤 잘 짐작할 수 있습니다.\n"
-                "- 0에 가까울수록: 상영 횟수가 비슷해도 관객 수가 제각각이라, 상영 횟수로는 관객 수를 짐작하기 어렵습니다.\n\n"
-                f"이번 값은 **{r2:.2f}**입니다. 영화들 사이의 관객 수 차이 가운데 약 **{r2 * 100:.0f}%**는 상영 횟수로 설명되고, "
-                f"나머지 약 {100 - r2 * 100:.0f}%는 작품 평판, 입소문, 개봉 시기 같은 다른 요인 때문이라는 뜻입니다.")
+                "<p><b>점들이 점선(회귀선) 가까이에 얼마나 모여 있는지</b>를 0부터 1 사이 숫자로 나타낸 값입니다.</p>"
+                "<ul><li>1에 가까울수록: 상영 횟수만 알아도 관객 수를 꽤 잘 짐작할 수 있습니다.</li>"
+                "<li>0에 가까울수록: 상영 횟수가 비슷해도 관객 수가 제각각이라, 상영 횟수로는 관객 수를 짐작하기 어렵습니다.</li></ul>"
+                f"<p>이번 값은 <b>{r2:.2f}</b>입니다. 영화들 사이의 관객 수 차이 가운데 약 <b>{r2 * 100:.0f}%</b>는 상영 횟수로 설명되고, "
+                f"나머지 약 {100 - r2 * 100:.0f}%는 작품 평판, 입소문, 개봉 시기 같은 다른 요인 때문이라는 뜻입니다.</p>",
+                unsafe_allow_html=True)
     else:
         st.info("회귀선을 그리려면 영화가 3편 이상 필요합니다.")
 
@@ -600,7 +619,7 @@ def tab_hits():
 
     with st.expander("전체 영화 표와 CSV 내려받기"):
         detail = ranked.rename(columns={"movieCd": "영화 코드", "movieNm": "영화명"})
-        show_df(detail)
+        st.markdown(html_table(detail), unsafe_allow_html=True)
         st.download_button("CSV 내려받기", detail.to_csv(index=False, encoding="utf-8-sig"),
                            file_name=f"movie_analysis_{year}.csv", mime="text/csv")
 
@@ -632,8 +651,9 @@ def tab_find():
     names = dict(zip(ex["movieCd"], ex["movieNm"]))
     codes = list(names)
     want = str(st.query_params.get("movie", ""))
-    code = st.selectbox("영화 선택", codes, index=codes.index(want) if want in codes else 0,
-                        format_func=lambda c: names[c])
+    if st.session_state.get("movie_sel") not in codes:
+        st.session_state["movie_sel"] = want if want in codes else codes[0]
+    code = st.selectbox("영화 선택", codes, key="movie_sel", format_func=lambda c: names[c])
     row = ex[ex["movieCd"] == code].iloc[0]
     sub = d[d["movieCd"].astype(str) == code].sort_values("date")
     info = tmdb_match(row["movieNm"], row["개봉일"])
@@ -672,13 +692,13 @@ def tab_find():
 # ------------------------------------------------------------------
 # 상단 고정 내비게이션
 # ------------------------------------------------------------------
-start = SECTIONS[3] if st.query_params.get("movie") else SECTIONS[0]
 with st.container(key="topnav"):
-    a, b = st.columns([1.15, 4], vertical_alignment="center")
-    a.markdown('<div class="brand">🎬 오늘 극장가</div>', unsafe_allow_html=True)
-    nav = b.radio("메뉴", SECTIONS, index=SECTIONS.index(start), horizontal=True,
-                  label_visibility="collapsed", key="nav")
+    cols = st.columns([1.5, 1.45, 1, 1, 1.45, 2.2], vertical_alignment="center")
+    cols[0].markdown('<div class="brand">🎬 오늘 극장가</div>', unsafe_allow_html=True)
+    for i, name in enumerate(SECTIONS):
+        cols[i + 1].button(name, key=f"nav_{i}", on_click=go_tab, args=(name,))
 
+nav = st.session_state["nav"]
 {SECTIONS[0]: tab_today, SECTIONS[1]: tab_compare, SECTIONS[2]: tab_hits, SECTIONS[3]: tab_find}[nav]()
 
 st.markdown(
