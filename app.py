@@ -15,19 +15,19 @@ import streamlit.components.v1 as components
 
 st.set_page_config(page_title="오늘 극장가", page_icon="🎟️", layout="wide", initial_sidebar_state="collapsed")
 
-RED = "#FF0558"  # 왓챠피디아 브랜드 핑크
-YEAR_COLOR = {2024: "#FFB3CA", 2025: "#FF6A98", 2026: "#FF0558"}
-SCALE = ["#FFD6E3", RED, "#B80040"]
+RED = "#FF2B3A"  # 쨍한 빨강
+YEAR_COLOR = {2024: "#FFB4BC", 2025: "#FF7686", 2026: "#FF2B3A"}
+SCALE = ["#FFD6DB", "#FF7686", "#FF2B3A"]
 WEEK = ["월", "화", "수", "목", "금", "토", "일"]
 MONTHS = [f"{m}월" for m in range(1, 13)]
 YEARS = [2024, 2025, 2026]
-SECTIONS = ["어제의 박스오피스", "연도별 비교", "흥행작 해부", "영화 하나 파고들기"]
+SECTIONS = ["어제의 박스오피스", "연도별 비교", "흥행작 해부", "영화 파고들기"]
 PRETENDARD = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
 
 st.markdown("""
 <style>
 @import url('""" + PRETENDARD + """');
-:root{--pink:#FF0558;--hd-bg:#fff;--hd-fg:#292A32;--hd-sub:#7E7E87;--hd-line:#EDEDEF;--line:rgba(127,127,127,.28);--sf:rgba(127,127,127,.08)}
+:root{--pink:#FF2B3A;--hd-bg:#fff;--hd-fg:#292A32;--hd-sub:#7E7E87;--hd-line:#EDEDEF;--line:rgba(127,127,127,.28);--sf:rgba(127,127,127,.08)}
 @media (prefers-color-scheme:dark){:root{--hd-bg:#141416;--hd-fg:#F2F2F3;--hd-line:#2D2D30}}
 html,body,[class*="css"],.stApp{font-family:'Pretendard Variable',Pretendard,-apple-system,'Noto Sans KR',sans-serif}
 #MainMenu,footer,[data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{display:none !important}
@@ -36,10 +36,10 @@ html,body,[class*="css"],.stApp{font-family:'Pretendard Variable',Pretendard,-ap
 
 .st-key-topnav{position:sticky;top:0;z-index:1000;background:var(--hd-bg);border-bottom:1px solid var(--hd-line);margin:0 calc(50% - 50vw) 6px;padding:0 calc(50vw - 50%)}
 .brand{display:flex;align-items:center;gap:9px;font-size:21px;font-weight:800;letter-spacing:-.03em;color:var(--pink)}
-.mk{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;background:var(--pink);color:#fff;font-size:17px;letter-spacing:0}
 .st-key-topnav div[role="radiogroup"]{gap:2px;flex-wrap:wrap}
 .st-key-topnav label[data-baseweb="radio"]{margin:0;padding:21px 14px 18px;cursor:pointer;border-bottom:3px solid transparent}
-.st-key-topnav label[data-baseweb="radio"]>div:first-child{display:none}
+.st-key-topnav label[data-baseweb="radio"]>*:not(input):not(:has(p)):not(:has([data-testid="stMarkdownContainer"])){display:none !important}
+.st-key-topnav label[data-baseweb="radio"] svg{display:none !important}
 .st-key-topnav label[data-baseweb="radio"] p{font-size:15px;font-weight:600;color:var(--hd-sub)}
 .st-key-topnav label[data-baseweb="radio"]:hover p{color:var(--hd-fg)}
 .st-key-topnav label[data-baseweb="radio"]:has(input:checked){border-bottom-color:var(--pink)}
@@ -56,7 +56,7 @@ div[data-testid="stMetric"]{background:transparent;border:1px solid var(--line);
 .pv img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
 .ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;font-weight:700;font-size:16px;background:rgba(127,127,127,.18);box-sizing:border-box}
 .pill{display:inline-block;margin:6px 0 14px;padding:9px 20px;border-radius:6px;background:var(--pink);color:#fff !important;font-weight:700;font-size:14px;text-decoration:none !important}
-.pill:hover{filter:brightness(.92)}
+.pill:hover{opacity:.88}
 .ft{margin-top:60px;padding:26px 0 30px;border-top:1px solid var(--line);font-size:12px;line-height:1.8;opacity:.6}
 </style>
 """, unsafe_allow_html=True)
@@ -188,17 +188,12 @@ def poster(title, open_dt=""):
     return tmdb_match(title, open_dt).get("poster", "")
 
 
-def rating_of(title, open_dt=""):
-    v = tmdb_match(title, open_dt).get("rating") or 0
-    return f"TMDB ★ {v / 2:.1f}" if v else ""
-
-
 # ------------------------------------------------------------------
 # 가로 스크롤 카드 + 스크롤 위치에 따라 바뀌는 상세 수치
 # ------------------------------------------------------------------
 CAROUSEL = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 @import url('__FONT__');
-:root{--pink:#FF0558;--fg:#292A32;--bg:#fff;--sub:#7E7E87;--line:rgba(127,127,127,.28);--sf:rgba(127,127,127,.08)}
+:root{--pink:#FF2B3A;--fg:#292A32;--bg:#fff;--sub:#7E7E87;--line:rgba(127,127,127,.28);--sf:rgba(127,127,127,.08)}
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent;color:var(--fg);font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif}
 .wrap{position:relative}
@@ -215,8 +210,9 @@ html,body{margin:0;background:transparent;color:var(--fg);font-family:'Pretendar
 .cd h4{margin:10px 0 3px;font-size:15px;font-weight:700;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
 .cd.on h4{color:var(--pink)}
 .cd p{margin:0;font-size:13px;line-height:1.5;color:var(--sub)}
-.ar{position:absolute;top:104px;z-index:3;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:18px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.18)}
-.ar.l{left:-10px}.ar.r{right:-10px}
+.ar{position:absolute;top:84px;z-index:3;width:34px;height:56px;padding:0;border:0;background:none;cursor:pointer;filter:drop-shadow(0 1px 4px rgba(0,0,0,.7))}
+.ar svg{width:34px;height:34px;display:block;margin:auto}
+.ar.l{left:2px}.ar.r{right:2px}
 .pn{display:none;border:1px solid var(--line);border-radius:10px;padding:18px 22px}
 .pn.on{display:block}
 .pn h3{margin:0 0 12px;font-size:18px;font-weight:700}
@@ -226,7 +222,7 @@ html,body{margin:0;background:transparent;color:var(--fg);font-family:'Pretendar
 .sts span{font-size:12px;color:var(--sub)}
 .go{display:inline-block;margin-top:14px;padding:8px 18px;border-radius:6px;background:var(--pink);color:#fff;font-size:13px;font-weight:700;text-decoration:none}
 </style></head><body>
-<div class="wrap"><button class="ar l" id="pv">‹</button><button class="ar r" id="nx">›</button><div class="track" id="tr">__CARDS__</div></div>
+<div class="wrap"><button class="ar l" id="pv"><svg viewBox="0 0 24 24"><path d="M15 4L7 12L15 20" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="ar r" id="nx"><svg viewBox="0 0 24 24"><path d="M9 4L17 12L9 20" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="track" id="tr">__CARDS__</div></div>
 <div>__PANELS__</div>
 <script>
 const tr=document.getElementById('tr'),cds=[...document.querySelectorAll('.cd')],pns=[...document.querySelectorAll('.pn')];
@@ -236,7 +232,12 @@ tr.addEventListener('scroll',()=>setOn(cur()),{passive:true});
 document.getElementById('pv').onclick=()=>tr.scrollBy({left:-176});
 document.getElementById('nx').onclick=()=>tr.scrollBy({left:176});
 function go(code){try{const L=window.parent.location;L.href=L.pathname+'?movie='+encodeURIComponent(code);}catch(e){window.open('?movie='+encodeURIComponent(code),'_top');}}
-document.querySelectorAll('[data-c]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();go(a.dataset.c);}));
+document.querySelectorAll('.go').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();go(a.dataset.c);}));
+let armed=-1;
+cds.forEach((c,i)=>c.addEventListener('click',e=>{e.preventDefault();
+  if(armed===i&&cur()===i){go(c.dataset.c);return;}
+  armed=i;setOn(i);
+  tr.scrollTo({left:c.getBoundingClientRect().left-tr.getBoundingClientRect().left+tr.scrollLeft,behavior:'smooth'});}));
 function sync(){try{const d=window.parent.document,cs=getComputedStyle(d.querySelector('.stApp')||d.body),r=document.documentElement.style;r.setProperty('--fg',cs.color);r.setProperty('--bg',cs.backgroundColor);}catch(e){}}
 sync();setInterval(sync,700);
 </script></body></html>"""
@@ -254,14 +255,13 @@ def carousel(items, height=570):
                      f'<span class="no">{it["rank"]}</span></div><h4>{esc(it["title"])}</h4>{metas}</a>')
         stats = "".join(f'<div><b>{esc(v)}</b><span>{esc(k)}</span></div>' for k, v in it["stats"])
         panels.append(f'<div class="pn{on}"><h3><i>{it["rank"]}위</i>{esc(it["title"])}</h3><div class="sts">{stats}</div>'
-                      f'<a class="go" data-c="{code}" href="?movie={code}">영화 하나 파고들기에서 보기</a></div>')
+                      f'<a class="go" data-c="{code}" href="?movie={code}">영화 파고들기</a></div>')
     page = (CAROUSEL.replace("__FONT__", PRETENDARD)
             .replace("__CARDS__", "".join(cards)).replace("__PANELS__", "".join(panels)))
     try:
         components.html(page, height=height)
     except Exception:
         st.html(page)
-    st.caption("TMDB ★는 TMDB 평점(10점 만점)을 5점 만점으로 환산한 값입니다.")
 
 
 # ------------------------------------------------------------------
@@ -375,7 +375,7 @@ def get_latest_boxoffice(api_key):
 # 화면 1: 어제의 박스오피스
 # ------------------------------------------------------------------
 def tab_today():
-    heading("어제의 박스오피스", "포스터를 옆으로 넘기면 아래 수치가 그 영화의 것으로 바뀝니다. 포스터를 누르면 영화 하나 파고들기로 이동합니다.")
+    heading("어제의 박스오피스", "포스터를 한 번 누르면 그 영화로 넘어가 아래 수치가 바뀌고, 한 번 더 누르면 영화 파고들기로 이동합니다.")
     if not API_KEY:
         st.warning("Streamlit Secrets에 KOBIS_API_KEY를 등록하면 최신 순위가 표시됩니다.")
         return
@@ -412,7 +412,7 @@ def tab_today():
         items.append(dict(
             rank=int(r["rank"]), title=r["movieNm"], poster=poster(r["movieNm"], r["openDt"]),
             code=str(r["movieCd"]),
-            meta=[f"{str(r['openDt'])[:4]} · 하루 {int(r['audiCnt']):,}명", rating_of(r["movieNm"], r["openDt"])],
+            meta=[f"{str(r['openDt'])[:4]} · 하루 {int(r['audiCnt']):,}명"],
             stats=[("하루 관객", f"{int(r['audiCnt']):,}명"), ("누적 관객", f"{int(r['audiAcc']):,}명"),
                    ("스크린", f"{int(r['scrnCnt']):,}개"), ("개봉일차", f"개봉 {days}"),
                    ("개봉일", str(r["openDt"])), ("전일 대비", mv)]))
@@ -445,15 +445,27 @@ def tab_compare():
 
     agg = d.groupby("연도").agg(관객=("audiCnt", "sum"), 매출=("salesAmt", "sum"), 영화수=("movieCd", "nunique"))
     agg["티켓가"] = agg["매출"] / agg["관객"]
-    for c, (i, y) in zip(st.columns(len(years)), enumerate(years)):
-        r, p = agg.loc[y], (agg.loc[years[i - 1]] if i else None)
-        with c:
-            st.markdown(f'<div class="yr">{y}년</div>', unsafe_allow_html=True)
-            st.metric("관객 수", f"{int(r['관객']):,}명", pct(r["관객"], p["관객"]) if p is not None else None, delta_color="off")
-            st.metric("매출액", f"{int(r['매출'] / 1e8):,}억 원", pct(r["매출"], p["매출"]) if p is not None else None, delta_color="off")
-            st.metric("평균 티켓 가격", f"{r['티켓가']:,.0f}원", pct(r["티켓가"], p["티켓가"]) if p is not None else None, delta_color="off")
-            st.metric("10위권에 든 영화", f"{int(r['영화수']):,}편", pct(r["영화수"], p["영화수"]) if p is not None else None, delta_color="off")
-    st.caption("각 수치 아래 퍼센트는 바로 앞 연도와 비교한 변화율입니다.")
+    agg["매출억"] = agg["매출"] / 1e8
+
+    def bars(col, ttl, fmt):
+        vals = [float(agg.loc[y, col]) for y in years]
+        txt = [fmt(v) + (f"<br>{pct(v, vals[i - 1])}" if i else "") for i, v in enumerate(vals)]
+        g = pd.DataFrame({"구분": [f"{y}년" for y in years], "값": vals, "라벨": txt})
+        f = px.bar(g, x="구분", y="값", color="구분", color_discrete_map=cmap, text="라벨", title=ttl,
+                   labels={"구분": "", "값": ""})
+        f.update_traces(textposition="outside", cliponaxis=False)
+        f.update_yaxes(range=[0, max(vals) * 1.3])
+        style(f, 320)
+        f.update_layout(showlegend=False, title_font_size=16, margin=dict(l=10, r=20, t=60, b=10))
+        return f
+
+    heading("연도별 핵심 지표", "막대 위의 퍼센트는 바로 앞 연도와 비교한 변화율입니다.")
+    g1, g2 = st.columns(2)
+    g1.plotly_chart(bars("관객", "관객 수(명)", lambda v: f"{v:,.0f}"))
+    g2.plotly_chart(bars("매출억", "매출액(억 원)", lambda v: f"{v:,.0f}"))
+    g3, g4 = st.columns(2)
+    g3.plotly_chart(bars("티켓가", "평균 티켓 가격(원)", lambda v: f"{v:,.0f}"))
+    g4.plotly_chart(bars("영화수", "10위권에 든 영화(편)", lambda v: f"{v:,.0f}"))
 
     mo = d.groupby(["연도", "월"], as_index=False).agg(관객=("audiCnt", "sum"), 매출=("salesAmt", "sum"))
     mo["월명"] = mo["월"].map(lambda m: f"{m}월")
@@ -540,7 +552,7 @@ def tab_hits():
     for i, (_, r) in enumerate(top10.iterrows()):
         items.append(dict(
             rank=i + 1, title=r["movieNm"], poster=poster(r["movieNm"], r["개봉일"]), code=str(r["movieCd"]),
-            meta=[f"{str(r['개봉일'])[:4]} · 누적 {int(r['관객수']):,}명", rating_of(r["movieNm"], r["개봉일"])],
+            meta=[f"{str(r['개봉일'])[:4]} · 누적 {int(r['관객수']):,}명"],
             stats=[("누적 관객", f"{int(r['관객수']):,}명"), ("매출액", f"{r['매출액'] / 1e8:,.1f}억 원"),
                    ("상영 횟수", f"{int(r['상영횟수']):,}회"), ("평균 스크린", f"{r['평균스크린수']:,.0f}개"),
                    ("10위권 일수", f"{int(r['TOP10일수'])}일"), ("개봉일", str(r["개봉일"]))]))
@@ -556,7 +568,7 @@ def tab_hits():
         r2 = 1 - ((y - (slope * x + icpt)) ** 2).sum() / ss if ss else 0.0
         sc["이름"] = [n if i < 8 else "" for i, n in enumerate(sc["movieNm"])]
         f = px.scatter(sc, x="상영횟수", y="관객수", size="평균스크린수", text="이름", hover_name="movieNm",
-                       color_discrete_sequence=["#FF8FB1"], opacity=0.75,
+                       color_discrete_sequence=["#FF8D99"], opacity=0.75,
                        hover_data={"이름": False, "상영횟수": ":,", "관객수": ":,", "평균스크린수": ":,.0f"},
                        labels={"상영횟수": "누적 상영 횟수(회)", "관객수": "누적 관객 수(명)"})
         xs = np.array([x.min(), x.max()])
@@ -571,6 +583,13 @@ def tab_hits():
         k3.metric("분석 영화", f"{len(sc):,}편")
         st.caption(f"이 기간에는 상영 횟수가 1회 늘어날 때마다 관객 수가 평균 {slope:,.1f}명 더 많은 경향이 있습니다. "
                    "다만 상영 기회가 관객을 만든 것인지, 관객이 많은 영화에 상영관이 더 배정된 것인지는 이 분석만으로 구분할 수 없습니다.")
+        with st.expander("결정계수(R²)가 뭔가요?"):
+            st.markdown(
+                "**점들이 점선(회귀선) 가까이에 얼마나 모여 있는지**를 0부터 1 사이 숫자로 나타낸 값입니다.\n\n"
+                "- 1에 가까울수록: 상영 횟수만 알아도 관객 수를 꽤 잘 짐작할 수 있습니다.\n"
+                "- 0에 가까울수록: 상영 횟수가 비슷해도 관객 수가 제각각이라, 상영 횟수로는 관객 수를 짐작하기 어렵습니다.\n\n"
+                f"이번 값은 **{r2:.2f}**입니다. 영화들 사이의 관객 수 차이 가운데 약 **{r2 * 100:.0f}%**는 상영 횟수로 설명되고, "
+                f"나머지 약 {100 - r2 * 100:.0f}%는 작품 평판, 입소문, 개봉 시기 같은 다른 요인 때문이라는 뜻입니다.")
     else:
         st.info("회귀선을 그리려면 영화가 3편 이상 필요합니다.")
 
@@ -587,7 +606,7 @@ def tab_hits():
 
 
 # ------------------------------------------------------------------
-# 화면 4: 영화 하나 파고들기
+# 화면 4: 영화 파고들기
 # ------------------------------------------------------------------
 def movie_numbers(sub, per_row=3):
     acc = sub["audiAcc"].max()
@@ -601,7 +620,7 @@ def movie_numbers(sub, per_row=3):
 
 
 def tab_find():
-    heading("영화 하나 파고들기", "최근 3년 기록 안에서 영화 한 편의 박스오피스 흐름을 따라갑니다.")
+    heading("영화 파고들기", "최근 3년 기록 안에서 영화 한 편의 박스오피스 흐름을 따라갑니다.")
     d = load_all()
     if d.empty:
         st.error("데이터를 불러오지 못했습니다. KOBIS_API_KEY 또는 movie_data CSV 파일을 확인해 주세요.")
@@ -635,7 +654,7 @@ def tab_find():
 
     heading("하루 관객", "10위 안에 든 날의 관객 수입니다.")
     f = px.area(sub, x="date", y="audiCnt", labels={"date": "", "audiCnt": "하루 관객(명)"})
-    f.update_traces(line_color=RED, fillcolor="rgba(255,5,88,.16)")
+    f.update_traces(line_color=RED, fillcolor="rgba(255,43,58,.16)")
     style(f, 280)
     f.update_xaxes(tickformat="%-m월 %-d일", hoverformat="%Y년 %-m월 %-d일")
     st.plotly_chart(f)
@@ -656,7 +675,7 @@ def tab_find():
 start = SECTIONS[3] if st.query_params.get("movie") else SECTIONS[0]
 with st.container(key="topnav"):
     a, b = st.columns([1.15, 4], vertical_alignment="center")
-    a.markdown('<div class="brand"><span class="mk">극</span>오늘 극장가</div>', unsafe_allow_html=True)
+    a.markdown('<div class="brand">🎬 오늘 극장가</div>', unsafe_allow_html=True)
     nav = b.radio("메뉴", SECTIONS, index=SECTIONS.index(start), horizontal=True,
                   label_visibility="collapsed", key="nav")
 
