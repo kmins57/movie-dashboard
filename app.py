@@ -380,14 +380,13 @@ st.markdown(
 )
 
 if API_KEY:
-
     try:
         with st.spinner("최신 영화 데이터를 불러오는 중입니다..."):
             live, latest_date = get_latest_boxoffice(API_KEY)
 
         st.caption(
             f"집계 기준일: {latest_date} · "
-            f"데이터는 1시간 동안 캐시됩니다."
+            "데이터는 1시간 동안 캐시됩니다."
         )
 
         c1, c2, c3 = st.columns(3)
@@ -399,7 +398,7 @@ if API_KEY:
 
         c2.metric(
             "TOP 10 당일 매출액",
-            f"{int(live['salesAmt'].sum()) / 100000000:.2f}억 원"
+            f"{live['salesAmt'].sum() / 100000000:.2f}억 원"
         )
 
         c3.metric(
@@ -425,54 +424,43 @@ if API_KEY:
             hide_index=True,
             use_container_width=True,
             column_config={
-                "순위": st.column_config.NumberColumn(
-                    format="%d위"
-                ),
-                "당일 관객 수": st.column_config.NumberColumn(
-                    format="%d명"
-                ),
-                "누적 관객 수": st.column_config.NumberColumn(
-                    format="%d명"
-                ),
-                "당일 매출액": st.column_config.NumberColumn(
-                    format="%d원"
-                ),
-                "스크린 수": st.column_config.NumberColumn(
-                    format="%d개"
-                ),
-                "상영 횟수": st.column_config.NumberColumn(
-                    format="%d회"
-                )
+                "순위": st.column_config.NumberColumn(format="%d위"),
+                "당일 관객 수": st.column_config.NumberColumn(format="%d명"),
+                "누적 관객 수": st.column_config.NumberColumn(format="%d명"),
+                "당일 매출액": st.column_config.NumberColumn(format="%d원"),
+                "스크린 수": st.column_config.NumberColumn(format="%d개"),
+                "상영 횟수": st.column_config.NumberColumn(format="%d회")
             }
         )
 
-# 최신 박스오피스 포스터 카드
-st.markdown("#### 현재 상영작 포스터")
+        # 최신 박스오피스 포스터
+        st.markdown("#### 현재 상영작 포스터")
 
-poster_cols = st.columns(5)
+        poster_cols = st.columns(5)
 
-for i, (_, row) in enumerate(
-    live.sort_values("rank").iterrows()
-):
-    with poster_cols[i % 5]:
+        for i, (_, row) in enumerate(
+            live.sort_values("rank").iterrows()
+        ):
+            with poster_cols[i % 5]:
+                year = str(row["openDt"])[:4]
 
-        year = str(row["openDt"])[:4]
-        poster = get_movie_poster(
-            row["movieNm"], year
-        )
+                poster = get_movie_poster(
+                    row["movieNm"], year
+                )
 
-        if poster:
-            st.image(poster, use_container_width=True)
-        else:
-            st.markdown("**포스터 없음**")
+                if poster:
+                    st.image(poster, use_container_width=True)
+                else:
+                    st.markdown("**포스터 없음**")
 
-        st.caption(
-            f"{int(row['rank'])}위 · {row['movieNm']}"
-        )
-        st.caption(
-            f"관객 {int(row['audiCnt']):,}명"
-        )
+                st.caption(
+                    f"{int(row['rank'])}위 · {row['movieNm']}"
+                )
+                st.caption(
+                    f"관객 {int(row['audiCnt']):,}명"
+                )
 
+        # 최신 박스오피스 관객 수 그래프
         fig_live = px.bar(
             live.sort_values("audiCnt"),
             x="audiCnt",
@@ -507,14 +495,15 @@ for i, (_, row) in enumerate(
         )
 
     except Exception as e:
-        st.warning(f"최신 박스오피스 데이터를 불러오지 못했습니다: {e}")
+        st.warning(
+            f"최신 박스오피스 데이터를 불러오지 못했습니다: {e}"
+        )
 
 else:
     st.warning(
         "최신 박스오피스 API를 연결하려면 "
         "Streamlit Secrets에 KOBIS_API_KEY를 등록해야 합니다."
     )
-
 
 st.divider()
 
@@ -809,10 +798,11 @@ with st.expander("영화별 상세 통계 확인"):
         "관객수", ascending=False
     ).copy()
 
+
     detail.columns = [
-        "영화 코드", "영화명", "관객 수",
-        "매출액", "상영 횟수",
-        "평균 스크린 수", "TOP 10 진입 일수"
+        "영화 코드", "영화명", "개봉일", "관객 수",
+        "매출액", "상영 횟수", "평균 스크린 수",
+        "TOP 10 진입 일수"
     ]
 
     st.dataframe(
