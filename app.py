@@ -48,10 +48,42 @@ wk, yr, hikes, movies = load()
 PRE = yr.loc[2016:2019].mean()          # 코로나 이전(2016~2019) 연평균
 CUT = pd.Timestamp("2022-04-18")
 
-# 변화점 탐지로 나눈 구간(주간 시장 매출의 평균 수준이 바뀐 곳)
-SEGMENTS = [("2016-01-03", "2020-02-02", "코로나 이전"), ("2020-02-09", "2021-05-16", "직격"),
-            ("2021-05-23", "2022-05-01", "회복 중"), ("2022-05-08", "2022-08-21", "반짝 회복"),
-            ("2022-08-28", "2026-11-29", "정체")]
+SEG_NAMES = ["코로나 이전", "직격", "회복 중", "반짝 회복", "정체"]
+
+
+@st.cache_data
+def find_segments(sales: pd.Series, n_splits: int = 4, minseg: int = 8):
+    """주간 매출(로그)의 평균 수준이 바뀌는 지점을 이진 분할로 n_splits번 찾아 구간으로 돌려줍니다."""
+    x = np.log(sales.values)
+    idx = sales.index
+
+    def best(lo, hi):
+        res = None
+        for k in range(lo + minseg, hi - minseg):
+            sse = ((x[lo:k] - x[lo:k].mean()) ** 2).sum() + ((x[k:hi] - x[k:hi].mean()) ** 2).sum()
+            if res is None or sse < res[0]:
+                res = (sse, k)
+        return res
+
+    segs, cps = [(0, len(x))], []
+    for _ in range(n_splits):
+        cand = []
+        for lo, hi in segs:
+            r = best(lo, hi)
+            if r:
+                cand.append((((x[lo:hi] - x[lo:hi].mean()) ** 2).sum() - r[0], r[1], lo, hi))
+        if not cand:
+            break
+        _, k, lo, hi = max(cand)
+        cps.append(k)
+        segs.remove((lo, hi))
+        segs += [(lo, k), (k, hi)]
+    bounds = [0] + sorted(cps) + [len(x)]
+    return [(idx[a], idx[b - 1]) for a, b in zip(bounds[:-1], bounds[1:])]
+
+
+_found = find_segments(wk.sales_eok)
+SEGMENTS = [(a, b, SEG_NAMES[i] if len(_found) == len(SEG_NAMES) else f"구간{i + 1}") for i, (a, b) in enumerate(_found)]
 EVENTS = [("2020-02-09", "코로나19 확산"), ("2021-07-12", "수도권 4단계"), ("2022-04-18", "거리두기 전면 해제")]
 
 
@@ -76,44 +108,70 @@ def kpi(col, label, value):
 
 
 seg = {n: wk.loc[a:b, "sales_eok"].mean() for a, b, n in SEGMENTS}
+START_COVID, START_STALL = SEGMENTS[1][0], SEGMENTS[4][0]
 ratio_now = seg["정체"] / seg["코로나 이전"] * 100
 
 st.title("🎬 극장은 그대로, 관객은 반토막")
 st.markdown('<div class="sub">코로나가 끝난 지 4년, 한국 영화관객은 왜 코로나 이전의 절반일까? '
             '언제 무너졌는지 찾고, 가격·감염병·스크린 몰아주기·공급·OTT를 하나씩 확인합니다.</div>', unsafe_allow_html=True)
 
+p25 = yr.loc[2025]
 k = st.columns(4)
-kpi(k[0], "코로나 이전 주평균 매출", f"{seg['코로나 이전']:,.0f}억 원")
-kpi(k[1], "2022년 8월 이후 주평균 매출", f"{seg['정체']:,.0f}억 원")
-kpi(k[2], "코로나 이전 대비", f"{ratio_now:,.0f}%")
-kpi(k[3], "연 관객 (2025 / 코로나 이전)", f"{yr.loc[2025, '관객만'] / PRE['관객만'] * 100:,.0f}%")
+kpi(k[0], "연 관객 수: 2025년 ÷ 코로나 이전 평균", f"{p25.관객만 / PRE.관객만 * 100:,.0f}%")
+kpi(k[1], f"전국 스크린 수: 2025년 (코로나 이전 평균 {PRE.스크린수:,.0f}개)", f"{p25.스크린수:,.0f}개")
+kpi(k[2], "실질 평균 관람료: 2025년 vs 코로나 이전", f"{(p25.실질관람료 / PRE.실질관람료 - 1) * 100:+.0f}%")
+kpi(k[3], f"주간 매출: {START_STALL:%Y.%m} 이후 ÷ 코로나 이전", f"{ratio_now:,.0f}%")
+st.markdown('<div class="note">코로나 이전 기준: 연도별 지표 = 2016~2019년 평균, 주간 매출 = 2016년 1월~2020년 2월 평균. '
+            '연간 지표는 2025년까지, 주간 지표는 2026년 11월 말까지의 자료입니다.</div>', unsafe_allow_html=True)
 st.write("")
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["① 이변: 언제 무너졌나", "② 가격으로 메울 수 있나", "③ 감염병으로 설명되나",
-                                        "④ 스크린 몰아주기", "⑤ 공급과 OTT"])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["① 관객은 언제 무너졌나", "② 가격으로 메울 수 있나", "③ 감염병으로 설명되나",
+                                              "④ 스크린은 그대로인가", "⑤ 한국 영화 vs 외국 영화", "⑥ 공급과 OTT"])
 
 # ------------------------------------------------------------------ ① 이변
 with tab1:
+    st.markdown("#### 연간 관객 수")
+    cols_y = [PINK if i < 2020 else (LPINK if i < 2022 else RED) for i in yr.index]
+    fig = go.Figure(go.Bar(x=yr.index.astype(str), y=yr.관객만, marker_color=cols_y,
+                           text=[f"{v:,.0f}" for v in yr.관객만], textposition="outside", name="연 관객(만 명)"))
+    fig.add_shape(type="line", xref="paper", x0=0, x1=1, y0=PRE.관객만, y1=PRE.관객만, line=dict(color=DARK, width=1.4, dash="dash"))
+    fig.add_annotation(xref="paper", x=1, y=PRE.관객만, text=f"코로나 이전 평균 {PRE.관객만:,.0f}만 명", showarrow=False,
+                       xanchor="right", yshift=12, font=dict(size=11, color=DARK))
+    base_layout(fig, 380, "연간 관객 수(만 명) · 분홍 = 코로나 이전, 연분홍 = 2020~2021년, 빨강 = 2022년 이후")
+    fig.update_yaxes(range=[0, PRE.관객만 * 1.18])
+    st.plotly_chart(fig, use_container_width=True)
+    best_after = yr.loc[2022:2025, "관객만"].idxmax()
+    st.markdown(
+        f"- 2025년 관객은 {p25.관객만:,.0f}만 명으로 코로나 이전 평균({PRE.관객만:,.0f}만 명)의 **{p25.관객만/PRE.관객만*100:.0f}%**입니다.\n"
+        f"- 코로나 이후 가장 많이 회복한 해는 {best_after}년({yr.loc[best_after,'관객만']:,.0f}만 명, 코로나 이전의 {yr.loc[best_after,'관객만']/PRE.관객만*100:.0f}%)이었고, "
+        f"그 뒤 다시 줄어 2025년에는 한 번 더 내려갔습니다. 일시적 회복 지연이 아니라 회복이 이어지지 못한 것입니다.")
+
+    st.markdown("#### 주간 시장 매출: 언제 꺾였나")
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=wk.index, y=wk.sales_eok, mode="lines", name="주간 시장 매출(억 원)", line=dict(color=RED, width=2)))
+    fig.add_trace(go.Scatter(x=wk.index, y=wk.sales_eok, mode="lines", name="주간 시장 매출(억 원, 추정)", line=dict(color=RED, width=2)))
     for a_, b_, name in SEGMENTS:
         sg = wk.loc[a_:b_, "sales_eok"]
         fig.add_shape(type="line", x0=a_, x1=b_, y0=sg.mean(), y1=sg.mean(), line=dict(color=DARK, width=1.6, dash="dash"))
-        fig.add_annotation(x=pd.Timestamp(a_) + (pd.Timestamp(b_) - pd.Timestamp(a_)) / 2, y=sg.mean(),
-                           text=f"{name} {sg.mean():,.0f}억", showarrow=False, yshift=14, font=dict(size=11, color=DARK))
+        fig.add_annotation(x=a_ + (b_ - a_) / 2, y=sg.mean(), text=f"{name} {sg.mean():,.0f}억", showarrow=False, yshift=14, font=dict(size=11, color=DARK))
     for d_, lab in EVENTS:
         vline(fig, d_, lab)
-    base_layout(fig, 470)
-    fig.update_yaxes(title_text="주간 시장 매출(억 원)")
+    base_layout(fig, 450, "주간 시장 매출(억 원, 추정)")
     st.plotly_chart(fig, use_container_width=True)
     st.markdown(
-        f"**영화 매출은 두 번 크게 꺾였습니다.**\n\n"
-        f"- **2020년 2월 (코로나 시작):** 주평균 매출이 {seg['코로나 이전']:,.0f}억 원에서 {seg['직격']:,.0f}억 원으로 급락했습니다.\n"
-        f"- **2022년 8월 이후 (회복이 멈춤):** 2022년 5~8월에 {seg['반짝 회복']:,.0f}억 원까지 올랐다가 다시 내려와, "
+        f"**주간 매출은 두 번 크게 꺾였습니다.**\n\n"
+        f"- **{START_COVID.year}년 {START_COVID.month}월 (코로나 시작):** 주평균 매출이 {seg['코로나 이전']:,.0f}억 원에서 {seg['직격']:,.0f}억 원으로 급락했습니다.\n"
+        f"- **{START_STALL.year}년 {START_STALL.month}월 이후 (회복이 멈춤):** {seg['반짝 회복']:,.0f}억 원까지 올랐다가 다시 내려와, "
         f"그 뒤로는 주평균 {seg['정체']:,.0f}억 원(코로나 이전의 {ratio_now:,.0f}%)에 머물러 있습니다.")
-    st.markdown('<div class="note">시장 매출 = KOBIS 주간 TOP10 매출 ÷ TOP10 매출 점유율(영진위 공식 연간 통계와 3% 안팎으로 일치). '
-                '점선과 숫자는 매출 수준이 바뀐 구간별 주평균, 코로나 이전은 2016년 1월~2020년 2월입니다. 2026년은 11월 말까지.</div>',
+    st.markdown('<div class="note">시장 매출은 KOBIS 주간 TOP10 매출 ÷ TOP10 매출 점유율로 추정한 값입니다. '
+                '점선과 숫자는 주간 매출의 평균 수준이 바뀐 곳을 통계적으로 찾아(이진 분할 변화점 탐지, 로그 매출) 나눈 구간별 주평균입니다.</div>',
                 unsafe_allow_html=True)
+    with st.expander("추정 매출이 공식 통계와 얼마나 다른가"):
+        est = wk.groupby(wk.index.year).sales_eok.sum().loc[2016:2025]
+        chk = pd.DataFrame({"주간 합계로 추정(억 원)": est.round(0), "영진위 공식(억 원)": yr.매출억,
+                            "차이(%)": ((est / yr.매출억 - 1) * 100).round(1)})
+        chk.index.name = "연도"
+        st.dataframe(chk.style.format({"주간 합계로 추정(억 원)": "{:,.0f}", "영진위 공식(억 원)": "{:,.0f}", "차이(%)": "{:+.1f}"}), use_container_width=True)
+        st.caption(f"연간 합계 기준 차이는 최대 {chk['차이(%)'].abs().max():.1f}%입니다. 개별 주의 오차는 이보다 클 수 있습니다.")
 
 # ------------------------------------------------------------------ ② 가격
 with tab2:
@@ -140,7 +198,7 @@ with tab2:
         fig.add_trace(go.Scatter(x=s13.index, y=s13.values, mode="lines", line=dict(color=DARK, width=2.4), name="실제 평균 결제가(13주 평균)"))
         base_layout(fig, 420, "정가 vs 실제로 낸 금액(원)")
         st.plotly_chart(fig, use_container_width=True)
-    pre_p, p25 = PRE.평균관람료, yr.loc[2025]
+    pre_p = PRE.평균관람료
     st.markdown(
         f"**관람료는 올랐지만, 물가를 고려하면 코로나 이전과 비슷합니다.**\n\n"
         f"- 평균 관람료는 코로나 이전(2016~2019년 평균) {pre_p:,.0f}원에서 2025년 {p25.평균관람료:,.0f}원으로 {(p25.평균관람료/pre_p-1)*100:.0f}% 올랐습니다.\n"
@@ -170,9 +228,13 @@ with tab2:
     st.plotly_chart(fig, use_container_width=True)
     need_aud = need / (1 + dp / 100) - 1
     st.markdown(
-        f"- 매출을 코로나 이전 수준으로 되돌리려면 관람료만 올릴 경우 **{(need-1)*100:.0f}%** 올려야 하고, 관객만 늘릴 경우도 **{(need-1)*100:.0f}%** 늘어야 합니다.\n"
-        f"- 관람료를 2025년보다 {dp:+d}%로 정하면, 관객이 2025년 대비 **{need_aud*100:+.0f}%**가 되어야 코로나 이전 매출이 됩니다.\n"
-        "- 관람료를 올리면 그만큼 관객이 줄 수 있으므로, 가격 인상만으로 매출을 되찾기는 어렵습니다. 관객을 다시 불러오는 것이 핵심입니다.")
+        f"- 관객이 2025년 그대로라고 가정하면, 코로나 이전 매출을 되찾으려면 평균 관람료를 **{(need-1)*100:.0f}%** 올려야 합니다"
+        f"(약 {p25.평균관람료*need:,.0f}원, 지금까지 가장 높았던 정가 {hikes.주말.max():,}원보다 높은 금액입니다).\n"
+        f"- 반대로 관람료가 그대로라면 관객이 **{(need-1)*100:.0f}%** 늘어야 합니다.\n"
+        f"- 관람료를 2025년보다 {dp:+d}%로 정하면, 관객이 2025년 대비 **{need_aud*100:+.0f}%**가 되어야 코로나 이전 매출이 됩니다.")
+    st.markdown('<div class="note">이 계산은 가격을 바꿔도 관객이 변하지 않는다고 가정한 단순 곱셈입니다. 실제로는 가격을 올리면 관객이 더 줄 수도 있어서 '
+                '현실의 수요 변화를 예측하지는 못합니다. 다만 가격만으로 격차를 메우려면 비현실적인 인상이 필요하다는 점은 보여 줍니다.</div>',
+                unsafe_allow_html=True)
     st.markdown('<div class="note">정가: CGV 일반 2D 관람료 인상표(조사 자료). 실제 결제가: KOBIS TOP10 매출 ÷ 관객. '
                 '연도별: 영진위 결산 매출 ÷ 관객, 통계청 소비자물가지수(2020년=100)로 물가 반영.</div>', unsafe_allow_html=True)
 
@@ -212,16 +274,16 @@ with tab3:
     lo_s, hi_s = min(r[1] for r in raw[:4]), max(r[1] for r in raw[:4])
     last_c, last_s = raw[-1]
     st.markdown(
-        f"**감염병은 2020년 이후 매출이 급락하고 서서히 회복된 과정을 설명합니다.** 확진자가 늘어 거리두기가 강해지던 시기에는 매출이 코로나 이전의 {lo_s:.0f}~{hi_s:.0f}% 수준까지 떨어졌습니다.\n\n"
-        f"**그러나 거리두기가 풀린 뒤의 정체는 감염병으로 설명되지 않습니다.** 2022년 7~8월 재확산 때는 확진자가 주평균 약 {last_c/1e4:,.0f}만 명으로 "
-        f"가장 많았는데도 매출은 코로나 이전의 {last_s:.0f}% 수준까지 돌아왔습니다. "
-        "그리고 거리두기가 없어지고 확진자가 줄어든 뒤에도 사람들은 극장을 예전만큼 찾지 않아, 매출은 코로나 이전의 3분의 2 수준에서 더 오르지 않았습니다.")
+        f"**코로나19 확산과 거리두기는 매출이 급락한 초기 상황을 설명하는 주요 요인으로 볼 수 있습니다.** 확진자가 늘던 시기에는 매출이 코로나 이전의 {lo_s:.0f}~{hi_s:.0f}% 수준까지 떨어졌습니다.\n\n"
+        f"**그러나 감염병만으로 장기 침체를 설명하기는 어렵습니다.** 확진자가 가장 많았던 2022년 7~8월(주평균 약 {last_c/1e4:,.0f}만 명)에도 "
+        f"매출은 코로나 이전의 {last_s:.0f}% 수준까지 돌아왔고, 거리두기가 풀린 뒤 확진자 자료가 있는 2023년 9월까지도 코로나 이전 수준을 회복하지 못했습니다. "
+        "감염에 대한 걱정이 남아 영향을 줬을 가능성은 있지만, 이 자료만으로는 확인할 수 없습니다.")
     st.markdown('<div class="note">확진자: 질병관리청 확진환자 발생현황(2020.1~2023.9, 주 단위 합계). 회색 구간은 자료가 없는 기간입니다. '
                 '코로나 이전 같은 주 = 2016~2019년 같은 주차 평균.</div>', unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ ④ 스크린 몰아주기
 with tab4:
-    st.markdown("#### 스크린은 그대로인데, 스크린 하나당 관객은 절반으로")
+    st.markdown("#### 극장(스크린)은 그대로인데, 스크린 하나당 관객은 절반으로")
     left, right = st.columns(2)
     with left:
         fig = make_subplots(specs=[[{"secondary_y": True}]])
@@ -235,21 +297,23 @@ with tab4:
         base_layout(fig, 400, "스크린 수와 스크린당 관객")
         st.plotly_chart(fig, use_container_width=True)
     with right:
-        g = wk[wk.index.year <= 2025].groupby(wk[wk.index.year <= 2025].index.year).agg(
-            매출점유=("top1_share", "mean"), 스크린점유=("top1_scr_share", "mean"))
+        mv5 = movies[(movies["rank"] <= 5) & (movies.year <= 2025)]
+        nweeks = mv5.groupby("year").date.nunique()
+        g5 = mv5.groupby("year").agg(매출점유=("salesShare", "sum"), 스크린점유=("scr_share", "sum")).div(nweeks, axis=0)
         fig = go.Figure()
-        fig.add_trace(go.Bar(x=g.index.astype(str), y=g.매출점유, name="1위 영화의 매출 점유(%)", marker_color=PINK))
-        fig.add_trace(go.Bar(x=g.index.astype(str), y=g.스크린점유, name="1위 영화의 스크린 점유(%)", marker_color=RED))
+        fig.add_trace(go.Bar(x=g5.index.astype(str), y=g5.매출점유, name="상위 5개 영화의 매출 점유(%)", marker_color=PINK))
+        fig.add_trace(go.Bar(x=g5.index.astype(str), y=g5.스크린점유, name="상위 5개 영화의 스크린 점유 합계(%)", marker_color=RED))
         fig.update_layout(barmode="group")
-        base_layout(fig, 400, "1위 영화가 차지하는 비중")
+        base_layout(fig, 400, "주간 상위 5개 영화가 차지하는 비중(연 평균)")
         st.plotly_chart(fig, use_container_width=True)
     r19, r25 = yr.loc[2019], yr.loc[2025]
-    rt = g.스크린점유 / g.매출점유
     st.markdown(
         f"- 전국 스크린 수는 2019년 {r19.스크린수:,.0f}개, 2025년 {r25.스크린수:,.0f}개로 거의 같습니다. "
-        f"그런데 스크린 하나당 관객은 {r19.스크린당관객만:.1f}만 명에서 {r25.스크린당관객만:.1f}만 명으로 절반 아래로 줄었습니다. 극장이 줄어서가 아니라 관객이 줄어든 것입니다.\n"
-        f"- 1위 영화는 매출 비중보다 스크린을 더 많이 가져갑니다. 그 정도(스크린 비중 ÷ 매출 비중)는 {rt.index[0]}년 {rt.iloc[0]:.2f}배에서 "
-        f"{rt.index[-1]}년 {rt.iloc[-1]:.2f}배로 조금 커졌지만, 변화 폭은 크지 않습니다.")
+        f"그런데 스크린 하나당 관객은 {r19.스크린당관객만:.1f}만 명에서 {r25.스크린당관객만:.1f}만 명으로 절반 아래로 줄었습니다. "
+        "이것은 극장 시설은 그대로인데 관객이 줄었다는 뜻이고, 스크린 몰아주기가 심해졌다는 뜻은 아닙니다.\n"
+        f"- 주간 상위 5개 영화의 매출 점유는 2019년 {g5.loc[2019,'매출점유']:.0f}%, 2025년 {g5.loc[2025,'매출점유']:.0f}%이고, "
+        f"스크린 점유 합계는 {g5.loc[2019,'스크린점유']:.0f}%에서 {g5.loc[2025,'스크린점유']:.0f}%입니다. "
+        "상위 영화에 스크린이 몰리는 구조는 코로나 이전에도 있었고, 코로나 이후 더 심해졌다는 증거는 이 자료에서 보이지 않습니다.")
 
     st.markdown("#### 영화 한 편으로 보는 스크린 몰아주기 (직접 골라 보기)")
     years = sorted(movies.year.unique(), reverse=True)
@@ -276,11 +340,42 @@ with tab4:
     st.markdown(
         f"**{film}**은(는) 주간 순위에 처음 오른 주({first.date:%Y.%m.%d}까지의 한 주)에 전국 스크린의 **{first.scr_share:.0f}%**에서 상영됐고, "
         f"그 주 매출 점유는 **{first.salesShare:.0f}%**였습니다. 스크린 점유가 매출 점유보다 높을수록 그 영화에 스크린이 많이 몰린 것입니다.")
-    st.markdown('<div class="note">스크린 점유 = 영화가 상영된 스크린 수 ÷ 그 해 전국 스크린 수(한 스크린에서 여러 영화를 상영하면 합이 100%를 넘을 수 있음). '
+    st.markdown('<div class="note">스크린 점유 = 영화가 상영된 스크린 수 ÷ 그 해 전국 스크린 수(한 스크린에서 여러 영화를 상영하므로 영화 5편의 합이 100%를 넘을 수 있음). '
                 '매출 점유 = 그 주 전체 매출에서 이 영화가 차지한 비율. 2026년은 2025년 스크린 수 기준.</div>', unsafe_allow_html=True)
 
-# ------------------------------------------------------------------ ⑤ 공급과 OTT
+# ------------------------------------------------------------------ ⑤ 한국 영화 vs 외국 영화
 with tab5:
+    left, right = st.columns(2)
+    with left:
+        fig = go.Figure()
+        fig.add_trace(go.Bar(x=yr.index.astype(str), y=yr.한국관객만, name="한국 영화", marker_color=RED))
+        fig.add_trace(go.Bar(x=yr.index.astype(str), y=yr.외국관객만, name="외국 영화", marker_color=PINK))
+        fig.update_layout(barmode="group")
+        base_layout(fig, 400, "한국 영화 vs 외국 영화 관객(만 명)")
+        st.plotly_chart(fig, use_container_width=True)
+    with right:
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=yr.index, y=yr.한국관객만 / PRE.한국관객만 * 100, mode="lines+markers", name="한국 영화", line=dict(color=RED, width=2.6)))
+        fig.add_trace(go.Scatter(x=yr.index, y=yr.외국관객만 / PRE.외국관객만 * 100, mode="lines+markers", name="외국 영화", line=dict(color=GRAY, width=2.6)))
+        fig.add_shape(type="line", xref="paper", x0=0, x1=1, y0=100, y1=100, line=dict(color=DARK, dash="dot", width=1))
+        base_layout(fig, 400, "코로나 이전 평균 = 100")
+        fig.update_xaxes(tickmode="linear", dtick=1)
+        fig.update_yaxes(range=[0, 125])
+        st.plotly_chart(fig, use_container_width=True)
+    kr, fr = p25.한국관객만, p25.외국관객만
+    kr24, fr24 = yr.loc[2024, "한국관객만"], yr.loc[2024, "외국관객만"]
+    share_pre = (PRE.한국관객만 / PRE.관객만) * 100
+    st.markdown(
+        f"- 2025년 관객은 코로나 이전 평균의 한국 영화 **{kr/PRE.한국관객만*100:.0f}%**, 외국 영화 **{fr/PRE.외국관객만*100:.0f}%**입니다. 한국 영화의 감소가 훨씬 큽니다.\n"
+        f"- 한국 영화의 관객 점유는 코로나 이전 평균 {share_pre:.0f}%에서 2025년 {kr/p25.관객만*100:.0f}%로 낮아졌습니다.\n"
+        f"- 2025년에는 전년 대비 한국 영화가 {(kr/kr24-1)*100:+.0f}%({kr24:,.0f}만 → {kr:,.0f}만 명), 외국 영화가 {(fr/fr24-1)*100:+.0f}%({fr24:,.0f}만 → {fr:,.0f}만 명)로 정반대로 움직였습니다. "
+        "극장 관람 자체가 줄어든 것만으로는 이 차이를 설명하기 어렵고, 한국 영화 쪽의 흥행 부진이 큰 몫을 한다고 볼 수 있습니다.\n"
+        "- 한국 영화 관객은 해마다 변동이 큽니다(2021년 1,822만 → 2024년 7,147만 → 2025년 4,358만 명). 몇몇 대작의 성패에 시장이 크게 좌우되는 구조로 보입니다.")
+    st.markdown('<div class="note">자료: 영화진흥위원회 한국 영화산업 결산(관객 수). 한국·외국 영화별 개봉 편수나 100만 관객 영화 수는 확보한 자료에 없어 나누어 보지 못했습니다.</div>',
+                unsafe_allow_html=True)
+
+# ------------------------------------------------------------------ ⑥ 공급과 OTT
+with tab6:
     idx = yr[["관객만", "개봉편수", "100만이상편수"]] / PRE[["관객만", "개봉편수", "100만이상편수"]] * 100
     st.markdown("#### 영화를 적게 만들어서 관객이 줄었을까?")
     left, right = st.columns(2)
@@ -301,12 +396,15 @@ with tab5:
 
     st.markdown("#### OTT 이용률은 어떻게 변했나")
     fig = make_subplots(specs=[[{"secondary_y": True}]])
-    fig.add_trace(go.Scatter(x=yr.index.astype(str), y=yr.OTT이용률, name="OTT 이용률(%, 왼쪽)", mode="lines+markers",
+    fig.add_trace(go.Scatter(x=yr.index, y=yr.OTT이용률, name="OTT 이용률(%, 왼쪽)", mode="lines+markers",
                              line=dict(color=GRAY, width=2.6)), secondary_y=False)
-    fig.add_trace(go.Scatter(x=yr.index.astype(str), y=idx.관객만, name="관객 수(코로나 이전 평균 = 100, 오른쪽)", mode="lines+markers",
+    fig.add_trace(go.Scatter(x=yr.index, y=idx.관객만, name="관객 수(코로나 이전 평균 = 100, 오른쪽)", mode="lines+markers",
                              line=dict(color=RED, width=2.6)), secondary_y=True)
     fig.update_yaxes(range=[0, 100], secondary_y=False)
     fig.update_yaxes(range=[0, 125], secondary_y=True, showgrid=False)
+    fig.update_xaxes(tickmode="linear", dtick=1)
+    fig.add_shape(type="line", x0=2019.5, x1=2019.5, y0=0, y1=1, yref="paper", line=dict(color=GRAY, width=1, dash="dot"))
+    fig.add_annotation(x=2019.5, y=0.02, yref="paper", text="2019년 조사 기준 개편(앞뒤 비교 주의)", showarrow=False, xanchor="left", font=dict(size=11, color="#666"))
     base_layout(fig, 380, "OTT 이용률과 관객 수")
     st.plotly_chart(fig, use_container_width=True)
     st.markdown(
@@ -314,6 +412,22 @@ with tab5:
         "그것만으로 OTT 때문에 관객이 줄었다고 말할 수는 없습니다. 비교할 수 있는 연도가 10개뿐이고, 2019년에 이용률 조사 방식이 바뀌었기 때문입니다.")
     st.markdown('<div class="note">자료: 영화진흥위원회 전국극장조사·영화산업 결산, KOBIS, 방송통계포털 OTT 이용률. '
                 '2026년은 연간 조사 전이라 제외했습니다.</div>', unsafe_allow_html=True)
+
+st.divider()
+st.header("그래서, 관객은 왜 돌아오지 않는가?")
+kr_pct, fr_pct = p25.한국관객만 / PRE.한국관객만 * 100, p25.외국관객만 / PRE.외국관객만 * 100
+st.markdown(
+    f"**1. 코로나19가 침체의 시작이었습니다.** 주평균 매출이 {seg['코로나 이전']:,.0f}억 원에서 {seg['직격']:,.0f}억 원으로 떨어졌습니다. (탭 ①, ③)\n\n"
+    f"**2. 그러나 코로나만으로는 지금의 침체를 설명할 수 없습니다.** 거리두기가 풀린 뒤에도 매출은 코로나 이전의 {ratio_now:,.0f}% 수준에 머물렀고, "
+    f"2025년 관객은 코로나 이전 평균의 {p25.관객만/PRE.관객만*100:.0f}%로 다시 줄었습니다. (탭 ①, ③)\n\n"
+    f"**3. 가격과 스크린은 주된 원인으로 보이지 않습니다.** 물가를 반영한 관람료는 코로나 이전과 거의 같고({(p25.실질관람료/PRE.실질관람료-1)*100:+.0f}%), "
+    f"스크린 수도 같으며 스크린 몰아주기가 심해졌다는 증거도 없습니다. (탭 ②, ④)\n\n"
+    f"**4. 한국 영화에서 감소가 특히 큽니다.** 2025년 관객은 한국 영화 {kr_pct:.0f}%, 외국 영화 {fr_pct:.0f}%(코로나 이전 평균 대비)이고, "
+    f"개봉 편수는 비슷한데 100만 명 이상 본 영화는 {PRE['100만이상편수']:.0f}편에서 {p25['100만이상편수']:.0f}편으로 줄었습니다. (탭 ⑤, ⑥)\n\n"
+    "**결론:** 코로나19로 꺾인 관객이 거리두기가 풀린 뒤에도 돌아오지 않았고, 그 부담은 한국 영화 쪽에 더 크게 나타났습니다. "
+    "OTT 이용률 상승 등 소비 방식의 변화가 함께 작용했을 가능성은 있지만, 이 자료로 OTT나 가격 인상의 영향을 증명한 것은 아닙니다.")
+st.markdown('<div class="note">이 대시보드는 연도별·주간 통계를 나란히 비교한 분석입니다. 원인과 결과를 통계적으로 입증하려면 개인 단위 관람 자료나 가격 변화 전후의 수요 분석이 더 필요합니다.</div>',
+            unsafe_allow_html=True)
 
 st.divider()
 st.caption("산업데이터시각화 개인 프로젝트 · 데이터: KOBIS, 영화진흥위원회, 질병관리청, 통계청, 방송통계포털 · "
