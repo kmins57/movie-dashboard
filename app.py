@@ -497,14 +497,15 @@ with tab6:
 
     md("#### 소비자가 적정하다고 본 티켓값 vs 현재 티켓값")
     fig = go.Figure()
-    fig.add_trace(go.Bar(y=["적정하다고 본 티켓값<br>(가장 많이 꼽은 구간, 41.0%)"], x=[2000], base=[8000], orientation="h", marker_color=PINK,
+    fig.add_trace(go.Bar(y=[0], x=[2000], base=[8000], width=0.5, orientation="h", marker_color=PINK,
                          text=["8,000원 이상 10,000원 미만"], textposition="inside", insidetextanchor="middle", hoverinfo="skip"))
-    fig.add_trace(go.Bar(y=["현재 일반관 티켓값"], x=[1000], base=[14000], orientation="h", marker_color=RED,
+    fig.add_trace(go.Bar(y=[1], x=[1000], base=[14000], width=0.5, orientation="h", marker_color=RED,
                          text=["14,000~15,000원"], textposition="inside", insidetextanchor="middle", textfont=dict(color="white"), hoverinfo="skip"))
     base_layout(fig, 340)
-    fig.update_layout(showlegend=False, bargap=0.5, margin=dict(t=20, b=40))
+    fig.update_layout(showlegend=False, margin=dict(t=20, b=40))
     fig.update_xaxes(range=[6000, 17000], title_text="티켓값(원)", tickvals=[6000, 8000, 10000, 12000, 14000, 16000], tickformat=",")
-    fig.update_yaxes(range=[-0.6, 1.9])
+    fig.update_yaxes(type="linear", range=[-0.6, 1.9], tickvals=[0, 1], tickformat=None,
+                     ticktext=["적정하다고 본 티켓값<br>(가장 많이 꼽은 구간, 41.0%)", "현재 일반관 티켓값"])
     # 격차 표시: 양끝에 삼각형 마커가 있는 선 (막대는 y=0, 1 위치, 그 사이 0.5 / 막대 위 1.45)
     for x0_, x1_, yy, col, txt in [(10000, 14000, 0.5, DARK, "최소 4,000원"), (8000, 15000, 1.5, RED, "최대 7,000원")]:
         fig.add_trace(go.Scatter(x=[x0_, x1_], y=[yy, yy], mode="lines+markers", hoverinfo="skip",
