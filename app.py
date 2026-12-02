@@ -179,6 +179,72 @@ except Exception:
     API_KEY = os.getenv("KOBIS_API_KEY", "")
 
 
+# TMDB 포스터 API 연결
+try:
+    TMDB_TOKEN = st.secrets["TMDB_API_KEY"]
+except Exception:
+    TMDB_TOKEN = os.getenv("TMDB_API_KEY", "")
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_movie_poster(title, release_year=None):
+
+    if not TMDB_TOKEN:
+        return None
+
+    url = "https://api.themoviedb.org/3/search/movie"
+
+    headers = {
+        "Authorization": f"Bearer {TMDB_TOKEN}",
+        "accept": "application/json"
+    }
+
+    params = {
+        "query": title,
+        "language": "ko-KR",
+        "include_adult": "false"
+    }
+
+    if release_year:
+        params["primary_release_year"] = int(release_year)
+
+    try:
+        response = requests.get(
+            url,
+            headers=headers,
+            params=params,
+            timeout=10
+        )
+        response.raise_for_status()
+
+        results = response.json().get("results", [])
+
+        if not results:
+            return None
+
+        # 제목이 정확히 일치하는 결과 우선 선택
+        exact = [
+            item for item in results
+            if item.get("title", "").casefold() == title.casefold()
+            or item.get("original_title", "").casefold() == title.casefold()
+        ]
+
+        candidates = exact if exact else results
+
+        for item in candidates:
+            poster_path = item.get("poster_path")
+
+            if poster_path:
+                return (
+                    "https://image.tmdb.org/t/p/w500"
+                    + poster_path
+                )
+
+        return None
+
+    except Exception:
+        return None
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def get_latest_boxoffice(api_key):
 
@@ -378,6 +444,33 @@ if API_KEY:
                     format="%d회"
                 )
             }
+        )
+
+# 최신 박스오피스 포스터 카드
+st.markdown("#### 현재 상영작 포스터")
+
+poster_cols = st.columns(5)
+
+for i, (_, row) in enumerate(
+    live.sort_values("rank").iterrows()
+):
+    with poster_cols[i % 5]:
+
+        year = str(row["openDt"])[:4]
+        poster = get_movie_poster(
+            row["movieNm"], year
+        )
+
+        if poster:
+            st.image(poster, use_container_width=True)
+        else:
+            st.markdown("**포스터 없음**")
+
+        st.caption(
+            f"{int(row['rank'])}위 · {row['movieNm']}"
+        )
+        st.caption(
+            f"관객 {int(row['audiCnt']):,}명"
         )
 
         fig_live = px.bar(
@@ -580,6 +673,7 @@ st.markdown(
 movie_stats = (
     filtered.groupby(["movieCd", "movieNm"], as_index=False)
     .agg(
+        개봉일=("openDt", "first"),
         관객수=("audiCnt", "sum"),
         매출액=("salesAmt", "sum"),
         상영횟수=("showCnt", "sum"),
@@ -619,6 +713,36 @@ fig3.update_layout(
 
 st.plotly_chart(fig3, use_container_width=True)
 
+
+# 2025년 흥행 영화 포스터
+st.markdown("#### 2025년 흥행 영화 TOP 10")
+
+historical_top10 = movie_stats.nlargest(10, "관객수")
+
+poster_cols = st.columns(5)
+
+for i, (_, row) in enumerate(historical_top10.iterrows()):
+
+    with poster_cols[i % 5]:
+
+        year = str(row["개봉일"])[:4]
+
+        poster = get_movie_poster(
+            row["movieNm"], year
+        )
+
+        if poster:
+            st.image(poster, use_container_width=True)
+        else:
+            st.markdown("**포스터 없음**")
+
+        st.caption(
+            f"{i+1}위 · {row['movieNm']}"
+        )
+
+        st.caption(
+            f"관객 {int(row['관객수']):,}명"
+        )
 
 # ==========================================
 # 11. 상영 기회와 흥행의 관계
