@@ -501,21 +501,18 @@ with tab6:
                          text=["8,000원 이상 10,000원 미만"], textposition="inside", insidetextanchor="middle", hoverinfo="skip"))
     fig.add_trace(go.Bar(y=["현재 일반관 티켓값"], x=[1000], base=[14000], orientation="h", marker_color=RED,
                          text=["14,000~15,000원"], textposition="inside", insidetextanchor="middle", textfont=dict(color="white"), hoverinfo="skip"))
-    base_layout(fig, 330)
-    fig.update_layout(showlegend=False, bargap=0.5, margin=dict(t=60, b=40))
+    base_layout(fig, 340)
+    fig.update_layout(showlegend=False, bargap=0.5, margin=dict(t=20, b=40))
     fig.update_xaxes(range=[6000, 17000], title_text="티켓값(원)", tickvals=[6000, 8000, 10000, 12000, 14000, 16000], tickformat=",")
-    # 최소 격차: 적정 구간 끝(1만 원) ~ 현재 구간 시작(1만 4천 원)
-    for x_from, x_to in [(10000, 14000), (14000, 10000)]:
-        fig.add_annotation(x=x_to, y=0.5, xref="x", yref="paper", ax=x_from, ay=0.5, axref="x", ayref="paper",
-                           showarrow=True, arrowhead=2, arrowsize=1.1, arrowwidth=2, arrowcolor=DARK, text="")
-    fig.add_annotation(x=12000, y=0.5, xref="x", yref="paper", text="<b>최소 4,000원</b>", showarrow=False, yshift=14, font=dict(size=13, color=DARK))
-    # 최대 격차: 적정 구간 시작(8천 원) ~ 현재 구간 끝(1만 5천 원)
-    for x_from, x_to in [(8000, 15000), (15000, 8000)]:
-        fig.add_annotation(x=x_to, y=1.1, xref="x", yref="paper", ax=x_from, ay=1.1, axref="x", ayref="paper",
-                           showarrow=True, arrowhead=2, arrowsize=1.1, arrowwidth=2, arrowcolor=RED, text="")
-    fig.add_annotation(x=11500, y=1.1, xref="x", yref="paper", text="<b>최대 7,000원</b>", showarrow=False, yshift=14, font=dict(size=13, color=RED))
+    fig.update_yaxes(range=[-0.6, 1.9])
+    # 격차 표시: 양끝에 삼각형 마커가 있는 선 (막대는 y=0, 1 위치, 그 사이 0.5 / 막대 위 1.45)
+    for x0_, x1_, yy, col, txt in [(10000, 14000, 0.5, DARK, "최소 4,000원"), (8000, 15000, 1.5, RED, "최대 7,000원")]:
+        fig.add_trace(go.Scatter(x=[x0_, x1_], y=[yy, yy], mode="lines+markers", hoverinfo="skip",
+                                 line=dict(color=col, width=2), marker=dict(size=11, color=col, symbol=["triangle-right", "triangle-left"][::-1])))
+        fig.add_trace(go.Scatter(x=[(x0_ + x1_) / 2], y=[yy], mode="text", text=[f"<b>{txt}</b>"], textposition="top center",
+                                 textfont=dict(size=14, color=col), hoverinfo="skip"))
     for xv in (8000, 15000):
-        fig.add_shape(type="line", x0=xv, x1=xv, y0=0.0, y1=1.1, xref="x", yref="paper", line=dict(color=RED, width=1, dash="dot"))
+        fig.add_shape(type="line", x0=xv, x1=xv, y0=-0.5, y1=1.5, xref="x", yref="y", line=dict(color=RED, width=1, dash="dot"))
     st.plotly_chart(fig, use_container_width=True)
 
     md(
