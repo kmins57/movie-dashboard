@@ -1,6 +1,6 @@
 """원본(KOBIS 주간 TOP10, 질병관리청 확진자, 극장조사 요약)을 앱용 CSV 3개로 만듭니다.
 실행: python prepare_data.py  (weekly_boxoffice.csv, 코로나 확진 xlsx가 같은 폴더에 있어야 함)
-결과: data/weekly.csv, data/yearly.csv, data/hikes.csv  -> app.py 와 같은 저장소에 올립니다."""
+결과: data/weekly.csv, data/yearly.csv, data/hikes.csv, data/world.csv(해외 비교, 손으로 정리한 표)  -> app.py 와 같은 저장소에 올립니다."""
 import os
 import numpy as np
 import pandas as pd
@@ -29,7 +29,7 @@ yearly["실질관람료"] = yearly["평균관람료"] / (yearly["CPI(2020=100)"]
 yearly["스크린당관객만"] = yearly["관객만"] / yearly["스크린수"]
 yearly.round(3).to_csv("data/yearly.csv", index=False, encoding="utf-8-sig")
 
-# ---- 관람료 정가 인상(조사 자료, 출처 확인 필요) ----
+# ---- 관람료 정가 인상(CGV 일반 2D, 공지·언론 보도로 날짜·금액 확인) ----
 pd.DataFrame({
     "date": ["2016-03-03", "2018-04-11", "2020-10-26", "2021-04-02", "2022-04-04"],
     "주중": [9000, 10000, 12000, 13000, 14000],
