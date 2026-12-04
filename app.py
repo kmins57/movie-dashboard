@@ -51,10 +51,11 @@ def load():
     y = pd.read_csv(DATA / "yearly.csv").set_index("year")
     h = pd.read_csv(DATA / "hikes.csv", parse_dates=["date"])
     m = pd.read_csv(DATA / "movies.csv", parse_dates=["date"])
-    return w, y, h, m
+    wd = pd.read_csv(DATA / "world.csv")
+    return w, y, h, m, wd
 
 
-wk, yr, hikes, movies = load()
+wk, yr, hikes, movies, world = load()
 PRE = yr.loc[2016:2019].mean()          # 코로나 이전(2016~2019) 연평균
 CUT = pd.Timestamp("2022-04-18")
 
@@ -147,8 +148,8 @@ kpi(k[3], "주말 일반 관람 정가", f"{(fee_now / fee_pre - 1) * 100:+.0f}%
 md('<div class="note" style="margin-top:1.4rem;">코로나 이전 = 연간 지표는 2016~2019년 평균, 주간 매출은 2016년 1월~2020년 2월 평균입니다.</div>')
 st.write("")
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["① 관객은 언제 무너졌나", "② 관람료는 부담이 됐나", "③ 감염병으로 설명되나",
-                                              "④ 스크린은 그대로인가", "⑤ 공급과 OTT", "⑥ 소비자는 뭐라고 하나"])
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(["① 관객은 언제 무너졌나", "② 관람료는 부담이 됐나", "③ 코로나와 OTT",
+                                                    "④ 스크린은 그대로인가", "⑤ 공급은 줄었나", "⑥ 해외는 어땠나", "⑦ 소비자는 뭐라고 하나"])
 
 # ------------------------------------------------------------------ ① 이변
 with tab1:
@@ -217,6 +218,12 @@ with tab1:
         f"- **{START_COVID.year}년 {START_COVID.month}월 (코로나 시작):** 주평균 매출이 {seg['코로나 이전']:,.0f}억 원에서 {seg['직격']:,.0f}억 원으로 급락했습니다.\n"
         f"- **{START_STALL.year}년 {START_STALL.month}월 이후 (회복이 멈춤):** {seg['반짝 회복']:,.0f}억 원까지 올랐다가 다시 내려와, "
         f"그 뒤로는 주평균 {seg['정체']:,.0f}억 원(코로나 이전의 {ratio_now:,.0f}%)에 머물러 있습니다.")
+    w26 = wk.loc["2026-01-01":]
+    base26 = (w26.sales_eok / w26.vs_base * 100)
+    r26 = w26.sales_eok.sum() / base26.sum() * 100
+    md(f"**2026년에는 일부 회복 조짐이 있습니다.** {w26.index.min():%Y.%m.%d}~{w26.index.max():%m.%d} 주간 매출 합계는 코로나 이전 같은 주 합계의 **{r26:.0f}%**입니다"
+       f"(2025년은 {wk.loc['2025'].sales_eok.sum() / (wk.loc['2025'].sales_eok / wk.loc['2025'].vs_base * 100).sum() * 100:.0f}%). "
+       "아직 코로나 이전에는 못 미치고, 한 해가 끝나지 않아 연간 수치(위 그래프)에는 넣지 않았습니다. 여름 성수기 대작의 영향이 커서 이 회복이 이어질지는 더 지켜봐야 합니다.")
     md('<div class="note">시장 매출은 KOBIS 주간 TOP10 매출 ÷ TOP10 매출 점유율로 추정한 값입니다. '
                 '점선과 숫자는 주간 매출의 평균 수준이 바뀐 곳을 통계적으로 찾아(이진 분할 변화점 탐지, 로그 매출) 나눈 구간별 주평균입니다.</div>',
                 unsafe_allow_html=True)
@@ -259,7 +266,7 @@ with tab2:
         f"- 주말 일반 관람 정가는 코로나 이전 {fee_pre:,}원에서 {fee_now:,}원으로 올랐습니다(오른쪽 그래프).\n"
         f"- 할인·조조·쿠폰 등을 반영한 실제 평균 관람료는 코로나 이전(2016~2019년 평균) {pre_p:,.0f}원에서 2025년 {p25.평균관람료:,.0f}원으로 {(p25.평균관람료/pre_p-1)*100:.0f}% 올랐고, "
         f"물가를 고려하면 {(p25.실질관람료/PRE.실질관람료-1)*100:+.1f}%로 거의 그대로입니다(왼쪽 그래프).\n"
-        "- 평균 금액이 덜 올랐어도 극장에 갈 때 눈에 보이는 가격은 정가입니다. 영진위 소비자 조사에서는 관람료 부담이 극장 관람을 줄인 가장 큰 이유로 꼽혔습니다(탭 ⑥).")
+        "- 평균 금액이 덜 올랐어도 극장에 갈 때 눈에 보이는 가격은 정가입니다. 영진위 소비자 조사에서는 관람료 부담이 극장 관람을 줄인 가장 큰 이유로 꼽혔습니다(탭 ⑦).")
 
     md("#### 정가는 물가보다 얼마나 더 올랐나")
     fee_y = pd.Series({y_: int(hikes[hikes.date <= pd.Timestamp(f"{y_}-12-31")].iloc[-1].주말) for y_ in yr.index}).loc[2019:2025]
@@ -277,6 +284,38 @@ with tab2:
     md(f"2019년 이후 주말 정가는 **{fee_i.iloc[-1] - 100:+.0f}%**, 소비자물가는 **{cpi_i.iloc[-1] - 100:+.0f}%** 변했습니다. "
        f"정가가 물가보다 {fee_i.iloc[-1] - cpi_i.iloc[-1]:.0f}%p 더 올랐습니다.")
 
+    md("#### 특별관·프리미엄관까지 넣으면 달라지나")
+    p19, p25_ = yr.loc[2019, "평균관람료"], yr.loc[2025, "평균관람료"]
+    inc = {"주말 일반 2D 정가": fee_i.iloc[-1] - 100, "평균 결제가(특별관·할인 모두 반영)": (p25_ / p19 - 1) * 100, "소비자물가": cpi_i.iloc[-1] - 100}
+    s1, s2 = st.columns(2)
+    with s1:
+        fig = go.Figure(go.Bar(x=list(inc), y=list(inc.values()), marker_color=[RED, DARK, GRAY],
+                               text=[f"{v:+.0f}%" for v in inc.values()], textposition="outside"))
+        base_layout(fig, 380, "2019년 → 2025년 얼마나 올랐나(%)")
+        fig.update_yaxes(range=[0, max(inc.values()) * 1.25], ticksuffix="%")
+        st.plotly_chart(fig, use_container_width=True)
+    with s2:
+        fig = go.Figure(go.Bar(x=["2019년 3분기", "2026년 3분기"], y=[6.7, 18.1], marker_color=[GRAY, RED],
+                               text=["6.7%", "18.1%"], textposition="outside"))
+        base_layout(fig, 380, "CGV 관객 중 기술 특별관(IMAX·4DX·스크린X) 이용 비중")
+        fig.update_yaxes(range=[0, 24], ticksuffix="%")
+        st.plotly_chart(fig, use_container_width=True)
+    w25, w26p = wk.loc["2025"], wk.loc["2026"]
+    atp25 = w25.sales_eok.sum() * 1e8 / (w25.aud_man.sum() * 1e4)
+    atp26 = w26p.sales_eok.sum() * 1e8 / (w26p.aud_man.sum() * 1e4)
+    md(
+        "정가는 일반 2D 기준이라 특별관·프리미엄관 가격은 들어 있지 않습니다. 반면 **연도별 평균 관람료(영진위 매출 ÷ 관객)는 특별관·고급관 매출과 할인 결제를 모두 포함**하므로, "
+        "특별관을 반영한 가격은 이 평균 결제가로 볼 수 있습니다.\n\n"
+        f"- 2019년 → 2025년 일반 2D 주말 정가는 **{inc['주말 일반 2D 정가']:+.0f}%**, 특별관 등을 모두 포함한 평균 결제가는 **{inc['평균 결제가(특별관·할인 모두 반영)']:+.0f}%**, 소비자물가는 **{inc['소비자물가']:+.0f}%** 변했습니다. "
+        "특별관을 넣어도 평균 결제가는 물가 수준만큼 오른 셈이어서, 정가와 실제 결제가의 차이는 할인·조조·쿠폰 등이 줄여 주고 있는 것으로 보입니다(이 자료로 항목별로 나누지는 못했습니다).\n"
+        "- 특별관 가격은 별도로 올랐습니다. CGV는 2022년 4월 일반 2D를 1,000원 올릴 때 IMAX·4DX·스크린X 등 기술 특별관은 2,000원, 골드클래스 등 고급관은 5,000원 올렸고, "
+        "2026년 여름 주말 특별관 티켓은 2만 원 안팎으로 일반 티켓보다 30%가량 비싸다고 보도됐습니다.\n"
+        f"- 특별관 이용 비중은 크게 늘었습니다(위 오른쪽). 2026년 주간 평균 결제가는 약 {atp26:,.0f}원으로 2025년({atp25:,.0f}원)보다 {(atp26 / atp25 - 1) * 100:.1f}% 높습니다. "
+        "특별관 이용 증가가 평균 결제가를 끌어올렸을 가능성이 있지만, 이 자료만으로 원인을 확정할 수는 없습니다.\n"
+        "- 따라서 일반관 정가만 보면 부담을 과소평가할 수 있고, 특별관이 늘수록 '한 번에 쓰는 돈'은 더 커집니다. 아래 계산기에서 특별관 비중을 바꿔 볼 수 있습니다.")
+    md('<div class="note">특별관 비중: CJ CGV 3분기 실적자료(2026.11.6 발표, 인사이트 2026.11.9 보도) — CGV 국내 관객 기준이며 극장 전체 값이 아닙니다. '
+       '가격 인상 폭: 이코노미스트 2022.6.23 보도(CGV 2022.4 인상). 2026년 특별관 주말 티켓 가격: 연합뉴스 계열 보도(다음 2026.8.10), 보도 표현 \'2만 원 안팎\'.</div>')
+
     md("#### 영화관 한 번, 넷플릭스 한 달과 비교하면 (직접 계산해 보기)")
     q1, q2, q3, q4 = st.columns(4)
     with q1:
@@ -287,17 +326,21 @@ with tab2:
         dayk = st.radio("요일", ["주말", "주중"], horizontal=True, key="calc_day")
     with q4:
         plan = st.radio("비교할 넷플릭스 요금제", list(NETFLIX), index=1, key="calc_ott")
+    sp_share = st.slider("그중 특별관(IMAX·4DX·스크린X 등) 비중(%)", min_value=0, max_value=100, value=0, step=10, key="calc_sp",
+                         help="특별관 요금은 일반관보다 약 5,000원 비싸다고 가정했습니다(2026년 여름 주말 약 2만 원 보도 기준). CGV 이용객 중 특별관 비중은 2026년 3분기 18.1%입니다.")
+    SP_PREMIUM = 5000
     f_old, f_new = int(hikes.iloc[1][dayk]), int(hikes.iloc[-1][dayk])      # 코로나 이전 마지막 정가(2018.4~) vs 현재 정가(2022.4~)
-    per_visit = f_new * npeo
+    f_mix = f_new + SP_PREMIUM * sp_share / 100                             # 특별관 비중을 반영한 1인 평균 요금
+    per_visit = round(f_mix) * npeo
     m_cost = NETFLIX[plan]
-    year_cinema_old, year_cinema_new = f_old * npeo * nvis, f_new * npeo * nvis
+    year_cinema_old, year_cinema_new = f_old * npeo * nvis, round(f_mix) * npeo * nvis
     year_ott = m_cost * 12
     mc = st.columns(4)
-    mc[0].metric("영화관 1번 (현재 정가)", f"{per_visit:,}원")
+    mc[0].metric("영화관 1번 (현재 정가" + (f", 특별관 {sp_share}%)" if sp_share else ")"), f"{per_visit:,}원")
     mc[1].metric(f"넷플릭스 {plan} 1달", f"{m_cost:,}원")
     mc[2].metric("영화관 1번 = 넷플릭스", f"{per_visit / m_cost:.1f}달치")
-    mc[3].metric("같은 예산으로 갈 수 있는 횟수", f"{nvis * f_old / f_new:.1f}회", f"{nvis * f_old / f_new - nvis:+.1f}회")
-    names = ["코로나 이전 정가로 1년", "현재 정가로 1년", f"넷플릭스 {plan} 1년"]
+    mc[3].metric("같은 예산으로 갈 수 있는 횟수", f"{nvis * f_old / f_mix:.1f}회", f"{nvis * f_old / f_mix - nvis:+.1f}회")
+    names = ["코로나 이전 정가로 1년", "현재 정가로 1년" + (f"<br>(특별관 {sp_share}%)" if sp_share else ""), f"넷플릭스 {plan} 1년"]
     vals = [year_cinema_old, year_cinema_new, year_ott]
     fig = go.Figure(go.Bar(x=names, y=vals, marker_color=[GRAY, RED, DARK], text=[f"{v:,.0f}원" for v in vals], textposition="outside"))
     base_layout(fig, 360, f"연 {nvis}회, {npeo}명, {dayk} 기준 영화관 1년 비용과 넷플릭스 1년 구독료")
@@ -307,19 +350,52 @@ with tab2:
        f"2025년 최저시급({MIN_WAGE[2025]:,}원)으로는 {per_visit / MIN_WAGE[2025]:.1f}시간 일해야 하는 돈입니다.\n"
        f"- 연 {nvis}회 가면 영화관에 **{year_cinema_new:,}원**, 넷플릭스는 1년에 **{year_ott:,}원**입니다. "
        f"영화관에 {nvis}번 가는 돈으로 넷플릭스를 {year_cinema_new / m_cost:.0f}달 볼 수 있습니다.\n"
-       f"- 코로나 이전과 같은 돈을 쓰면 연 {nvis}회 보던 사람이 **{nvis * f_old / f_new:.1f}회**만 볼 수 있습니다. "
-       "소비자 조사에서 관람 빈도가 줄어든 가장 큰 이유가 관람비 부담이었던 것과 이어집니다(탭 ⑥).")
-    md('<div class="note">영화 정가: CGV 일반 2D 관람료 인상표(조사 자료, 코로나 이전 마지막 정가 = 2018.4 인상 후, 현재 = 2022.4 인상 후). 할인·조조·쿠폰은 반영하지 않았습니다. '
+       f"- 코로나 이전과 같은 돈(일반관 정가 기준)을 쓰면 연 {nvis}회 보던 사람이 **{nvis * f_old / f_mix:.1f}회**만 볼 수 있습니다. "
+       "소비자 조사에서 관람 빈도가 줄어든 가장 큰 이유가 관람비 부담이었던 것과 이어집니다(탭 ⑦).")
+    md('<div class="note">정가: CGV 일반 2D 관람료 인상 공지·언론 보도(2016.3, 2018.4, 2020.10, 2021.4, 2022.4)로 정리한 값이며 코로나 이전 마지막 정가 = 2018.4 인상 후, 현재 = 2022.4 인상 후입니다. '
+       '할인·조조·쿠폰은 정가에 반영하지 않았습니다. 실제 결제가: 주간은 KOBIS TOP10 매출 ÷ 관객, 연도별은 영진위 결산 매출 ÷ 관객(특별관·할인 포함), 물가는 통계청 소비자물가지수(2020년=100). '
        '넷플릭스 요금: 월정액연구소 「넷플릭스 요금제, 최근 오른 거 맞나? 국내 가격 인상 히스토리」(2026.8.11) 기준 광고형 7,000원·스탠다드 13,500원·프리미엄 17,000원. '
        '최저임금: 최저임금위원회.</div>')
-    md('<div class="note">정가: CGV 일반 2D 관람료 인상표(조사 자료, 코로나 이전 마지막 정가 = 2018.4 인상 후, 현재 = 2022.4 인상 후). '
-                '할인·조조·쿠폰은 반영하지 않았습니다. 적정가 9,000원은 영진위 조사에서 가장 많이 꼽힌 구간 \'8천~1만 원 미만\'의 중간값을 가정한 것입니다. '
-                '최저임금: 최저임금위원회.</div>', unsafe_allow_html=True)
-    md('<div class="note">정가: CGV 일반 2D 관람료 인상표(조사 자료). 실제 결제가: KOBIS TOP10 매출 ÷ 관객. '
-                '연도별: 영진위 결산 매출 ÷ 관객, 통계청 소비자물가지수(2020년=100)로 물가 반영.</div>', unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ ③ 감염병
 with tab3:
+    md("#### 코로나, OTT, 관객을 한 화면에서 보면")
+    idx0 = yr[["관객만"]] / PRE[["관객만"]] * 100
+    cal = wk.copy()
+    cal["t"] = cal.index.year + (cal.index.dayofyear - 1) / 365.0
+    cz = cal.cases.where((cal.index >= pd.Timestamp("2020-01-26")) & (cal.index <= pd.Timestamp("2023-09-03")))
+    figc = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.68, 0.32], vertical_spacing=0.06,
+                         specs=[[{"secondary_y": True}], [{}]])
+    figc.add_trace(go.Bar(x=yr.index + 0.5, y=idx0.관객만, width=0.8, name="연 관객 수(코로나 이전 평균 = 100, 왼쪽)", marker_color=PINK,
+                          text=[f"{v:,.0f}" for v in idx0.관객만], textposition="outside",
+                          hovertemplate="%{x:.0f}년 · 관객 지수 %{y:,.0f}<extra></extra>"), row=1, col=1, secondary_y=False)
+    figc.add_trace(go.Scatter(x=yr.index + 0.5, y=yr.OTT이용률, name="OTT 이용률(%, 오른쪽)", mode="lines+markers", line=dict(color=DARK, width=3),
+                              hovertemplate="%{x:.0f}년 · OTT 이용률 %{y:,.0f}%<extra></extra>"), row=1, col=1, secondary_y=True)
+    figc.add_trace(go.Scatter(x=cal.t, y=cz.clip(lower=1), fill="tozeroy", name="주간 확진자(아래, 로그 눈금)", line=dict(color=RED, width=1.2),
+                              fillcolor="rgba(255,43,58,.25)", connectgaps=False,
+                              hovertemplate="%{x:.2f}년 · 확진자 %{y:,.0f}명<extra></extra>"), row=2, col=1)
+    figc.update_yaxes(range=[0, 135], row=1, col=1, secondary_y=False, title_text="관객 지수")
+    figc.update_yaxes(range=[0, 100], row=1, col=1, secondary_y=True, showgrid=False, title_text="OTT 이용률(%)")
+    figc.update_yaxes(type="log", range=[3, 6.9], row=2, col=1, tickvals=[1000, 100000, 1000000], ticktext=["1천", "10만", "100만"], title_text="확진자(명)")
+    figc.update_xaxes(range=[2016, 2026.95], tickvals=list(range(2016, 2027)), ticktext=[str(v) for v in range(2016, 2027)], row=2, col=1)
+    for r_ in (1, 2):
+        figc.add_vrect(x0=2020.07, x1=2022.30, fillcolor="rgba(0,0,0,.05)", line_width=0, layer="below", row=r_, col=1)
+    figc.add_annotation(x=2021.2, y=0.99, xref="x", yref="paper", text="거리두기 시기(2020.2~2022.4)", showarrow=False, font=dict(size=11, color="#666"))
+    base_layout(figc, 640, "연 관객 수·OTT 이용률(위)과 주간 확진자(아래)")
+    st.plotly_chart(figc, use_container_width=True)
+    o19, o25 = yr.loc[2019, "OTT이용률"], yr.loc[2025, "OTT이용률"]
+    md(
+        f"- **OTT는 코로나 전부터 늘고 있었습니다.** OTT 이용률은 2016년 {yr.loc[2016, 'OTT이용률']:.0f}%에서 2019년 {o19:.0f}%로 올랐지만, 이 기간 관객 수는 코로나 이전 평균과 큰 차이가 없었습니다"
+        f"(2016~2019년 지수 {idx0.관객만.loc[2016]:.0f}~{idx0.관객만.loc[2019]:.0f}). OTT 이용만으로는 관객 감소를 설명하기 어렵습니다.\n"
+        f"- **관객이 급감한 것은 코로나 시기입니다.** 2020년 관객은 코로나 이전 평균의 {idx0.관객만.loc[2020]:.0f}% 수준이었습니다.\n"
+        f"- **코로나가 끝난 뒤에도 OTT 이용률은 계속 올라(2020년 {yr.loc[2020, 'OTT이용률']:.0f}% → 2025년 {o25:.0f}%) 관객은 {idx0.관객만.loc[2025]:.0f}%에 머물렀습니다.** "
+        "코로나로 극장 대신 집에서 OTT를 보는 일이 늘었고, 그 습관이 거리두기 해제 뒤에도 이어졌다는 해석과 시기가 맞습니다.\n"
+        "- 다만 이 그래프는 **같은 시기에 함께 움직였다는 것**까지만 보여 줍니다. OTT가 관객 감소의 원인이라고 단정할 수는 없고, 연도 수가 적으며 OTT 이용률은 2019년과 2020년 사이에 조사 방식이 바뀌어 그 앞뒤를 그대로 이어 비교하기 어렵습니다(그래서 2019→2020년 변화폭은 해석하지 않았습니다). "
+        "소비자 조사(탭 ⑦)에서 관람이 줄었다는 응답자가 'OTT에 볼만한 영화·시리즈가 많아서'(17.5%), '극장 개봉 후 OTT·VOD로 볼 수 있어서'(17.4%)를 이유로 든 것이 이 해석을 뒷받침하는 정황입니다.")
+    md('<div class="note">연 관객: 영진위 결산(2016~2019년 평균 = 100). OTT 이용률: 방송통계포털(2019년 조사 기준 개편). 확진자: 질병관리청 확진환자 발생현황(주 단위 합계, 자료는 2020.1~2023.9). '
+       '점은 해당 연도 가운데에 놓았습니다.</div>')
+
+    md("#### 코로나만으로 설명되나")
     DATA_START, DATA_END = pd.Timestamp("2020-01-26"), pd.Timestamp("2023-09-03")
     cases = wk.cases.where((wk.index >= DATA_START) & (wk.index <= DATA_END))   # 자료가 없는 주는 비워 둠
     vmax = float(np.nanmax(wk.vs_base.values))
@@ -446,29 +522,45 @@ with tab5:
         f"2위 이하 영화 매출도 대작이 있는 주에 더 컸습니다({gg.rest.iloc[0]:,.0f}억 → {gg.rest.iloc[-1]:,.0f}억 원). "
         "볼 만한 대작이 있으면 극장을 찾고, 없으면 찾지 않는 것으로 보입니다. 극장 관람이 '꼭 가야 하는 일'에서 '볼 만한 영화가 있을 때 고르는 선택적 지출'로 바뀐 모습과 맞습니다.")
 
-    md("#### OTT 이용률은 어떻게 변했나")
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    fig.add_trace(go.Scatter(x=yr.index, y=yr.OTT이용률, name="OTT 이용률(%, 왼쪽)", mode="lines+markers",
-                             line=dict(color=GRAY, width=2.6)), secondary_y=False)
-    fig.add_trace(go.Scatter(x=yr.index, y=idx.관객만, name="관객 수(코로나 이전 평균 = 100, 오른쪽)", mode="lines+markers",
-                             line=dict(color=RED, width=2.6)), secondary_y=True)
-    fig.update_yaxes(range=[0, 100], secondary_y=False)
-    fig.update_yaxes(range=[0, 125], secondary_y=True, showgrid=False)
-    fig.update_xaxes(tickmode="linear", dtick=1)
-    fig.add_shape(type="line", x0=2019.5, x1=2019.5, y0=0, y1=1, yref="paper", line=dict(color=GRAY, width=1, dash="dot"))
-    fig.add_annotation(x=2019.5, y=0.02, yref="paper", text="2019년 조사 기준 개편(앞뒤 비교 주의)", showarrow=False, xanchor="left", font=dict(size=11, color="#666"))
-    base_layout(fig, 380, "OTT 이용률과 관객 수")
-    st.plotly_chart(fig, use_container_width=True)
+    md('<div class="note">자료: 영화진흥위원회 전국극장조사·영화산업 결산, KOBIS. 2026년은 연간 조사 전이라 제외했습니다. OTT 이용률 추이는 탭 ③에 있습니다.</div>')
+
+# ------------------------------------------------------------------ ⑥ 해외 비교
+with tab6:
+    kor_aud = yr.loc[2025, "관객만"] / yr.loc[2017:2019, "관객만"].mean() * 100
+    kor_rev = yr.loc[2025, "매출억"] / yr.loc[2019, "매출억"] * 100
+    wa = world[world.metric == "관객수"].set_index("country")["index"]
+    wr = world[world.metric == "매출"].set_index("country")["index"]
+    aud_s = pd.concat([pd.Series({"한국": kor_aud}), wa]).sort_values()
+    rev_s = pd.concat([pd.Series({"한국": kor_rev}), wr]).sort_values()
+    md("#### 한국만의 현상일까? 2025년 해외 극장 시장")
+    l_, r_ = st.columns(2)
+    for col_, ser, ttl, tag in [(l_, aud_s, "2025년 관객 수 (2017~2019년 평균 = 100)", "관객"), (r_, rev_s, "2025년 극장 매출 (2019년 = 100, 각국 자국 통화)", "매출")]:
+        with col_:
+            fig = go.Figure(go.Bar(x=ser.values, y=ser.index, orientation="h", marker_color=[RED if c_ == "한국" else GRAY for c_ in ser.index],
+                                   text=[f"{v:,.0f}" for v in ser.values], textposition="outside",
+                                   hovertemplate="%{y} · %{x:,.0f}<extra></extra>"))
+            fig.add_shape(type="line", x0=100, x1=100, y0=0, y1=1, yref="paper", line=dict(color=DARK, dash="dot", width=1))
+            base_layout(fig, 340, ttl)
+            fig.update_xaxes(range=[0, 125])
+            fig.update_yaxes(showgrid=False)
+            st.plotly_chart(fig, use_container_width=True)
     md(
-        f"OTT 이용률은 2016년 {yr.OTT이용률.iloc[0]:.0f}%에서 2025년 {yr.OTT이용률.iloc[-1]:.0f}%로 꾸준히 올랐습니다. 관객이 줄던 시기와 겹치지만, "
-        "이 통계만으로 OTT 때문에 관객이 줄었다고 말할 수는 없습니다(비교 연도가 10개뿐이고 2019년에 조사 방식이 바뀌었습니다). "
-        "다만 영진위 소비자 조사에서 극장 관람이 줄었다는 사람들은 그 이유로 'OTT에 볼만한 영화·시리즈가 많아서'(17.5%), "
-        "'극장 개봉 후 OTT·VOD로 볼 수 있어서'(17.4%)를 꼽았습니다(탭 ⑥).")
-    md('<div class="note">자료: 영화진흥위원회 전국극장조사·영화산업 결산, KOBIS, 방송통계포털 OTT 이용률. '
-                '2026년은 연간 조사 전이라 제외했습니다.</div>', unsafe_allow_html=True)
+        f"- 한국 관객은 코로나 이전의 **{kor_aud:.0f}%**로, 비교 가능한 나라 중 가장 낮은 편입니다. 일본은 {wa['일본']:.0f}%로 코로나 이전을 넘었고, 프랑스는 {wa['프랑스']:.0f}%, 전 세계 평균은 약 {wa['전 세계']:.0f}%입니다.\n"
+        f"- 매출로 보면 한국 {kor_rev:.0f}%, 미국·캐나다 약 {wr['미국·캐나다']:.0f}%, 중국 약 {wr['중국']:.0f}%, 일본 약 {wr['일본']:.0f}%입니다. 한국의 회복이 다른 나라보다 더딘 것으로 보입니다.\n"
+        "- 그래도 **극장 시장이 세계적으로 코로나 이전을 완전히 회복하지 못했다는 점은 한국만의 일이 아닙니다.** 전 세계 관객은 약 35% 줄어든 상태이고 미국·프랑스도 회복하지 못했습니다. "
+        "그러면서 한국이 유독 낮다면, 코로나와 OTT 같은 공통 요인에 한국의 가격·스크린 몰아주기·대작 편중 같은 국내 요인이 더해졌을 가능성이 있습니다. 이 자료만으로 요인별 영향을 나누지는 못합니다.")
+    md("**비교할 때 주의할 점**")
+    md("- 지표가 나라마다 다릅니다. 관객 수는 '2017~2019년 평균' 대비, 매출은 '2019년' 대비이고 매출은 물가·관람료 인상이 포함된 명목 값입니다. "
+       "관람료가 오른 나라는 관객이 줄어도 매출 회복률이 더 높게 나옵니다.\n"
+       "- 중국 매출 지수는 '2019년보다 약 120억 위안 적다'는 보도로 어림한 값이고, 일본 매출은 집계 기간이 전년 12월~11월입니다. "
+       "프랑스 관객 수는 기관별로 수치가 조금 달라(CNC 결산 1억 5,960만 명 vs 다른 집계 1억 5,679만 명) 가장 널리 보도된 값을 썼습니다.\n"
+       "- 나라별 코로나 방역 기간과 OTT 보급 속도가 달라 '같은 기간'을 정확히 맞춘 비교는 아닙니다. 2025년 한 시점의 단면입니다.")
+    st.dataframe(world.rename(columns={"metric": "지표", "country": "국가", "index": "지수", "detail": "내용", "source": "출처"}), hide_index=True, use_container_width=True)
+    md('<div class="note">한국: 영화진흥위원회 결산(관객 2025년 10,609만 명 ÷ 2017~2019년 평균 22,098만 명, 매출 10,470억 원 ÷ 2019년 19,140억 원). '
+       '일본·전 세계 관객: 프랑스 CNC가 공개한 국제 비교 연구(CineGroup·Hexacom·Omdia). 프랑스: CNC 2025년 결산. 미국·캐나다 매출: Comscore, Axios. 중국: Caixin 보도. 일본 매출: 일본영화제작자연맹 결산.</div>')
 
 # ------------------------------------------------------------------ ⑦ 소비자 조사
-with tab6:
+with tab7:
     md("#### 극장 관람이 줄었다는 소비자가 절반 가까이")
     freq = [("매우 감소", 16.5, RED, "white"), ("약간 감소", 29.3, PINK, DARK), ("비슷", 42.1, "#E3E5E8", DARK),
             ("약간 증가", 11.0, "#B8BCC4", DARK), ("매우 증가", 1.1, "#8A8F98", "white")]
@@ -522,11 +614,11 @@ with tab6:
         "- 소비자가 적정하다고 생각하는 가격은 8천~1만 원 미만(41.0%)으로, 현재 정가(1만 4천~1만 5천 원)와 차이가 큽니다. "
         "보고서는 코로나19 이후 가격 인상과 물가 상승이 겹치면서 극장 관람을 '선택적 지출'로 여기는 경향이 강해졌다고 설명합니다.\n"
         f"- 앞의 통계와 이어 보면 같은 방향입니다. 가격은 주말 정가 {fee_pre:,}원에서 {fee_now:,}원으로 올랐고(탭 ②), "
-        "볼 영화는 100만 명 이상 본 영화 수가 크게 줄었고(탭 ⑤), OTT 이용률은 꾸준히 올랐습니다(탭 ⑤).")
+        "볼 영화는 100만 명 이상 본 영화 수가 크게 줄었고(탭 ⑤), OTT 이용률은 꾸준히 올랐습니다(탭 ③).")
     md('<div class="note">자료: 영화진흥위원회 「영화콘텐츠 소비트렌드 연구」 소비자 조사(2025년 10월 실시, 전국 만 14~69세 중 2024.10~2025.9에 극장·OTT 등으로 영화를 1편 이상 본 사람). '
                 '영화를 한 편도 보지 않은 사람은 제외되고, 비교 대상은 코로나 이전이 아니라 직전 1년입니다. 소비자가 스스로 꼽은 이유라서 실제 영향의 크기를 뜻하지는 않습니다.</div>',
                 unsafe_allow_html=True)
 
 st.divider()
-st.caption("산업데이터시각화 개인 프로젝트 · 데이터: KOBIS, 영화진흥위원회, 질병관리청, 통계청, 방송통계포털 · "
+st.caption("산업데이터시각화 개인 프로젝트 · 데이터: KOBIS, 영화진흥위원회, 질병관리청, 통계청, 방송통계포털, CNC·Omdia·Comscore·Caixin·일본영화제작자연맹(해외 비교), CGV 실적자료·언론 보도(특별관) · "
            "AI 활용: Claude로 분석 코드·차트·대시보드 초안을 작성하고 결과 확인과 해석은 직접 검토")
